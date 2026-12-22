@@ -724,7 +724,75 @@ class SplitRatioBar extends StatelessWidget {
 }
 
 // ============================================================================
-// FITUR 1: LOGIN & AUTENTIKASI BERBASIS ROLE (DENGAN COMBOBOX)
+// SERVIS AUTENTIKASI (Pencocokan Username & Password ke UserRole)
+// ============================================================================
+
+class UserAccount {
+  final String username;
+  final String password;
+  final UserRole role;
+  final String name;
+
+  const UserAccount({
+    required this.username,
+    required this.password,
+    required this.role,
+    required this.name,
+  });
+}
+
+class AuthService {
+  static const List<UserAccount> registeredAccounts = [
+    UserAccount(
+      username: 'mekanik.andi',
+      password: '123456',
+      role: UserRole.mekanik,
+      name: 'Andi Saputra (Mekanik)',
+    ),
+    UserAccount(
+      username: 'mekanik.budi',
+      password: '123456',
+      role: UserRole.mekanik,
+      name: 'Budi Santoso (Mekanik)',
+    ),
+    UserAccount(
+      username: 'admin.gudangmotor',
+      password: '123456',
+      role: UserRole.admin,
+      name: 'Admin Gudang Motor',
+    ),
+    UserAccount(
+      username: 'owner.bakhtiar',
+      password: '123456',
+      role: UserRole.owner,
+      name: 'Bakhtiar (Owner)',
+    ),
+  ];
+
+  static UserAccount? authenticate(String username, String password) {
+    final cleanUser = username.trim().toLowerCase();
+    final cleanPass = password.trim();
+
+    for (final acc in registeredAccounts) {
+      if (acc.username.toLowerCase() == cleanUser && acc.password == cleanPass) {
+        return acc;
+      }
+    }
+    // Mendukung mekanik terdaftar lainnya dengan prefix 'mekanik.' dan password '123456'
+    if (cleanUser.startsWith('mekanik.') && cleanPass == '123456') {
+      return UserAccount(
+        username: cleanUser,
+        password: cleanPass,
+        role: UserRole.mekanik,
+        name: cleanUser,
+      );
+    }
+    return null;
+  }
+}
+
+// ============================================================================
+// FITUR 1: LOGIN & AUTENTIKASI BERBASIS USERNAME & PASSWORD
 // ============================================================================
 
 class LoginScreen extends StatefulWidget {
@@ -736,19 +804,10 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  UserRole _selectedRole = UserRole.mekanik;
-  late final TextEditingController _userController;
-  final TextEditingController _passController = TextEditingController(
-    text: '123456',
-  );
+  final TextEditingController _userController = TextEditingController();
+  final TextEditingController _passController = TextEditingController();
   bool _rememberMe = true;
   String? _errorMessage;
-
-  @override
-  void initState() {
-    super.initState();
-    _userController = TextEditingController(text: _selectedRole.demoUsername);
-  }
 
   @override
   void dispose() {
@@ -757,29 +816,28 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _onRoleChanged(UserRole? role) {
-    if (role == null) return;
-    setState(() {
-      _selectedRole = role;
-      _userController.text = role.demoUsername;
-      _errorMessage = null;
-    });
-  }
-
   void _submitLogin() {
     final username = _userController.text.trim();
     final password = _passController.text.trim();
 
-    // Validasi sederhana sesuai alur BPMN Login
-    if (username.isEmpty || password.length < 4) {
+    if (username.isEmpty || password.isEmpty) {
       setState(() {
-        _errorMessage = 'Username atau password belum valid. Periksa kembali lalu coba masuk lagi.';
+        _errorMessage = 'Username dan password wajib diisi.';
+      });
+      return;
+    }
+
+    final account = AuthService.authenticate(username, password);
+    if (account == null) {
+      setState(() {
+        _errorMessage =
+            'Username atau password salah. Periksa kembali akun Anda.';
       });
       return;
     }
 
     setState(() => _errorMessage = null);
-    widget.onLoginSuccess(_selectedRole);
+    widget.onLoginSuccess(account.role);
   }
 
   @override
@@ -914,7 +972,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 2),
                       const Text(
-                        'Pilih role lalu masuk dengan akun Gajiin Anda.',
+                        'Masuk dengan username & password akun Gajiin Anda.',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: AppColors.textSecondary,
@@ -943,104 +1001,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       ],
 
                       const SizedBox(height: 18),
-                      const Text(
-                        'PILIH ROLE PENGGUNA *',
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-
-                      // Combobox / Dropdown pemilihan Role (1. Mekanik, 2. Admin, 3. Owner)
-                      DropdownButtonFormField<UserRole>(
-                        value: _selectedRole,
-                        onChanged: _onRoleChanged,
-                        icon: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: AppColors.orangeSoft,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            color: AppColors.orangeText,
-                            size: 20,
-                          ),
-                        ),
-                        decoration: InputDecoration(
-                          filled: true,
-                          fillColor: AppColors.surface,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: AppColors.orange,
-                              width: 1.5,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: AppColors.orange,
-                              width: 2,
-                            ),
-                          ),
-                        ),
-                        items: UserRole.values.map((role) {
-                          return DropdownMenuItem<UserRole>(
-                            value: role,
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.orangeSoft,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    role.roleTag,
-                                    style: const TextStyle(
-                                      fontFamily: 'monospace',
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.orangeDeep,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  role.label,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Opsi: 1. Mekanik · 2. Admin (Staff/Kasir) · 3. Owner',
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 10,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-
-                      const SizedBox(height: 16),
                       _buildInputLabel('USERNAME'),
                       const SizedBox(height: 6),
                       TextField(
@@ -1917,7 +1877,7 @@ class _MekanikHistoryTab extends StatelessWidget {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: jobs.length,
-            separatorBuilder: (_, __) =>
+            separatorBuilder: (_, _) =>
                 const Divider(height: 1, color: AppColors.divider),
             itemBuilder: (_, index) {
               final job = jobs[index];
@@ -2144,7 +2104,7 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
                         'Status Aktif Bekerja',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      activeColor: AppColors.orange,
+                      activeThumbColor: AppColors.orange,
                       value: isActive,
                       onChanged: (v) => setModalState(() => isActive = v),
                     ),
@@ -2335,7 +2295,7 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: filtered.length,
-            separatorBuilder: (_, __) =>
+            separatorBuilder: (_, _) =>
                 const Divider(height: 1, color: AppColors.divider),
             itemBuilder: (_, index) {
               final m = filtered[index];
@@ -2550,7 +2510,7 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                     ],
                     const SizedBox(height: 14),
                     DropdownButtonFormField<String>(
-                      value: selectedMechanicId,
+                      initialValue: selectedMechanicId,
                       decoration: InputDecoration(
                         labelText: 'Mekanik Pengerja *',
                         filled: true,
@@ -2575,7 +2535,7 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                     ),
                     const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
-                      value: selectedService,
+                      initialValue: selectedService,
                       decoration: InputDecoration(
                         labelText: 'Jenis Jasa Sepeda Motor *',
                         filled: true,
@@ -2803,7 +2763,7 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: trxList.length,
-                separatorBuilder: (_, __) =>
+                separatorBuilder: (_, _) =>
                     const Divider(height: 1, color: AppColors.divider),
                 itemBuilder: (_, index) {
                   final t = trxList[index];
@@ -3062,7 +3022,7 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: mechanicsWithJobs.length,
-            separatorBuilder: (_, __) =>
+            separatorBuilder: (_, _) =>
                 const Divider(height: 1, color: AppColors.divider),
             itemBuilder: (_, index) {
               final m = mechanicsWithJobs[index];
@@ -3316,7 +3276,7 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: _selectedPeriod,
+                initialValue: _selectedPeriod,
                 decoration: InputDecoration(
                   filled: true,
                   fillColor: AppColors.surfaceSoft,
@@ -3374,7 +3334,7 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: mechanicsWithJobs.length,
-            separatorBuilder: (_, __) =>
+            separatorBuilder: (_, _) =>
                 const Divider(height: 1, color: AppColors.divider),
             itemBuilder: (_, index) {
               final m = mechanicsWithJobs[index];
@@ -3940,7 +3900,7 @@ class _OwnerReadOnlyMechanicsTab extends StatelessWidget {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: mechanics.length,
-            separatorBuilder: (_, __) =>
+            separatorBuilder: (_, _) =>
                 const Divider(height: 1, color: AppColors.divider),
             itemBuilder: (_, index) {
               final m = mechanics[index];
@@ -4045,7 +4005,7 @@ class _OwnerReadOnlyTransactionsTab extends StatelessWidget {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: trxList.length,
-            separatorBuilder: (_, __) =>
+            separatorBuilder: (_, _) =>
                 const Divider(height: 1, color: AppColors.divider),
             itemBuilder: (_, index) {
               final t = trxList[index];
