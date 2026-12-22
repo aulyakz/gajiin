@@ -105,6 +105,7 @@ class Mechanic {
   final String phone;
   final String specialty;
   final String username;
+  final String password;
   final bool isActive;
 
   const Mechanic({
@@ -113,15 +114,18 @@ class Mechanic {
     required this.phone,
     required this.specialty,
     required this.username,
+    this.password = '123456',
     this.isActive = true,
   });
 
   String get initials {
-    final parts = name.trim().split(RegExp(r'\s+'));
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return '?';
+    final parts = trimmed.split(RegExp(r'\s+'));
     if (parts.length >= 2) {
       return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
     }
-    return name.substring(0, name.length >= 2 ? 2 : 1).toUpperCase();
+    return trimmed.substring(0, trimmed.length >= 2 ? 2 : 1).toUpperCase();
   }
 
   Mechanic copyWith({
@@ -129,6 +133,7 @@ class Mechanic {
     String? phone,
     String? specialty,
     String? username,
+    String? password,
     bool? isActive,
   }) {
     return Mechanic(
@@ -137,7 +142,34 @@ class Mechanic {
       phone: phone ?? this.phone,
       specialty: specialty ?? this.specialty,
       username: username ?? this.username,
+      password: password ?? this.password,
       isActive: isActive ?? this.isActive,
+    );
+  }
+
+  Map<String, dynamic> toFirestore() => {
+    'id': id,
+    'name': name,
+    'phone': phone,
+    'specialty': specialty,
+    'username': username,
+    'password': password,
+    'isActive': isActive,
+  };
+
+  static Mechanic? fromFirestore(String id, Map<String, dynamic> data) {
+    final name = (data['name'] as String?)?.trim() ?? '';
+    final username = (data['username'] as String?)?.trim().toLowerCase() ?? '';
+    if (name.isEmpty || username.isEmpty) return null;
+    final rawPass = (data['password'] as String?)?.trim() ?? '';
+    return Mechanic(
+      id: id,
+      name: name,
+      phone: (data['phone'] as String?)?.trim() ?? '-',
+      specialty: (data['specialty'] as String?)?.trim() ?? 'Servis Sepeda Motor',
+      username: username,
+      password: rawPass.isEmpty ? '123456' : rawPass,
+      isActive: (data['isActive'] as bool?) ?? true,
     );
   }
 }
@@ -254,6 +286,25 @@ class ServiceTransaction {
     required this.fee,
   });
 
+  ServiceTransaction copyWith({
+    DateTime? serviceAt,
+    String? period,
+    String? mechanicId,
+    String? motorcycleInfo,
+    String? serviceType,
+    int? fee,
+  }) {
+    return ServiceTransaction(
+      id: id,
+      serviceAt: serviceAt ?? this.serviceAt,
+      period: period ?? this.period,
+      mechanicId: mechanicId ?? this.mechanicId,
+      motorcycleInfo: motorcycleInfo ?? this.motorcycleInfo,
+      serviceType: serviceType ?? this.serviceType,
+      fee: fee ?? this.fee,
+    );
+  }
+
   // Pembagian hasil otomatis sesuai kesepakatan Bengkel Gudang Motor
   int get mechanicShare => (fee * 0.8).round();
   int get workshopShare => fee - mechanicShare;
@@ -268,6 +319,7 @@ class ServiceTransaction {
 
   /// Sisa waktu label "Baru saja", atau `null` bila sudah lewat 1 menit.
   Duration? freshRemaining(DateTime now) {
+
     final age = now.difference(serviceAt);
     if (age.isNegative || age >= freshDuration) return null;
     return freshDuration - age;
@@ -303,6 +355,8 @@ class ServiceTransaction {
       if (data['dateLabel'] != 'HARI INI') return null;
       serviceAt = _toDateTime(data['createdAt']) ?? DateTime.now();
     }
+    final fee = (data['fee'] as num?)?.toInt() ?? 0;
+    if (fee <= 0) return null;
     final rawPeriod = data['period'] as String?;
     return ServiceTransaction(
       id: (data['id'] as String?) ?? docId,
@@ -313,10 +367,10 @@ class ServiceTransaction {
               serviceAt,
               GajiinStore.seedPeriods,
             ).label,
-      mechanicId: (data['mechanicId'] as String?) ?? 'MKN-001',
-      motorcycleInfo: (data['motorcycleInfo'] as String?) ?? '',
-      serviceType: (data['serviceType'] as String?) ?? '',
-      fee: (data['fee'] as num?)?.toInt() ?? 0,
+      mechanicId: ((data['mechanicId'] as String?) ?? 'MKN-001').trim(),
+      motorcycleInfo: ((data['motorcycleInfo'] as String?) ?? '').trim(),
+      serviceType: ((data['serviceType'] as String?) ?? '').trim(),
+      fee: fee,
     );
   }
 
@@ -352,6 +406,7 @@ class WeeklyArchive {
 
 class GajiinStore extends ChangeNotifier {
   static const _collection = 'transactions';
+  static const _mechanicsCollection = 'mechanics';
 
   /// Periode mingguan bawaan (seed), terbaru di urutan pertama.
   static final PayPeriod _period13To19Dec = PayPeriod(
@@ -477,6 +532,7 @@ class GajiinStore extends ChangeNotifier {
   }
 
   GajiinStore() {
+    _mechanics.addAll(_seedMechanics);
     _transactions.addAll(_seedTransactions);
     _sortTransactions();
     _initFirestoreSync();
@@ -485,30 +541,30 @@ class GajiinStore extends ChangeNotifier {
   /// Label periode untuk combobox (terbaru di urutan pertama).
   List<String> get periods => _payPeriods.map((p) => p.label).toList();
 
-  // 7 mekanik Cabang Utama Jl. Prof. Dr. Hamka, Padang
-  final List<Mechanic> _mechanics = [
-    const Mechanic(
+  // 7 mekanik bawaan Cabang Utama Jl. Prof. Dr. Hamka, Padang
+  static const List<Mechanic> _seedMechanics = [
+    Mechanic(
       id: 'MKN-001',
       name: 'Andi Saputra',
       phone: '0812 3456 7890',
       specialty: 'Matic & CVT',
       username: 'mekanik.andi',
     ),
-    const Mechanic(
+    Mechanic(
       id: 'MKN-002',
       name: 'Budi Santoso',
       phone: '0812 9876 5432',
       specialty: 'Mesin & Tune Up',
       username: 'mekanik.budi',
     ),
-    const Mechanic(
+    Mechanic(
       id: 'MKN-003',
       name: 'Candra Wijaya',
       phone: '0857 1122 3344',
       specialty: 'Kelistrikan & Injeksi',
       username: 'mekanik.candra',
     ),
-    const Mechanic(
+    Mechanic(
       id: 'MKN-004',
       name: 'Dedi Kurniawan',
       phone: '0821 5566 7788',
@@ -516,21 +572,21 @@ class GajiinStore extends ChangeNotifier {
       username: 'mekanik.dedi',
       isActive: false,
     ),
-    const Mechanic(
+    Mechanic(
       id: 'MKN-005',
       name: 'Eko Pratama',
       phone: '0813 4411 2299',
       specialty: 'Tune Up & Karburator',
       username: 'mekanik.eko',
     ),
-    const Mechanic(
+    Mechanic(
       id: 'MKN-006',
       name: 'Fajar Hidayat',
       phone: '0822 7788 9900',
       specialty: 'Servis Rutin Motor',
       username: 'mekanik.fajar',
     ),
-    const Mechanic(
+    Mechanic(
       id: 'MKN-007',
       name: 'Gilang Ramadhan',
       phone: '0852 6611 4433',
@@ -538,6 +594,11 @@ class GajiinStore extends ChangeNotifier {
       username: 'mekanik.gilang',
     ),
   ];
+
+  final List<Mechanic> _mechanics = [];
+  final Map<String, Mechanic> _localMechanics = {};
+  final Set<String> _deletedMechanicIds = {};
+  bool _mechanicsSeedChecked = false;
 
   static ServiceTransaction _seed(
     String id,
@@ -624,6 +685,9 @@ class GajiinStore extends ChangeNotifier {
   /// Input Admin pada sesi ini, dipertahankan walau sinkronisasi cloud gagal.
   final Map<String, ServiceTransaction> _localTransactions = {};
 
+  /// ID transaksi yang dihapus Admin agar tidak muncul kembali saat sync cloud.
+  final Set<String> _deletedTransactionIds = {};
+
   /// Periode yang gajinya sudah dihitung & disimpan (minggu lalu = lunas).
   final Set<String> _savedPayrollPeriods = {
     for (final p in seedPeriods)
@@ -642,6 +706,35 @@ class GajiinStore extends ChangeNotifier {
       if (m.id == id) return m;
     }
     return null;
+  }
+
+  ServiceTransaction? findTransactionById(String id) {
+    for (final t in _transactions) {
+      if (t.id == id) return t;
+    }
+    return null;
+  }
+
+  Mechanic? findMechanicByUsername(String username) {
+    final clean = username.trim().toLowerCase();
+    if (clean.isEmpty) return null;
+    for (final m in _mechanics) {
+      if (m.username.trim().toLowerCase() == clean) return m;
+    }
+    return null;
+  }
+
+  bool isUsernameTaken(String username, {String? excludeMechanicId}) {
+    final clean = username.trim().toLowerCase();
+    if (clean.isEmpty) return false;
+    for (final acc in AuthService.staffAccounts) {
+      if (acc.username.toLowerCase() == clean) return true;
+    }
+    for (final m in _mechanics) {
+      if (excludeMechanicId != null && m.id == excludeMechanicId) continue;
+      if (m.username.trim().toLowerCase() == clean) return true;
+    }
+    return false;
   }
 
   List<ServiceTransaction> transactionsInPeriod(String period) {
@@ -719,8 +812,78 @@ class GajiinStore extends ChangeNotifier {
             _applyRemoteSnapshot,
             onError: (Object e) => debugPrint('Firestore sync note: $e'),
           );
+      FirebaseFirestore.instance
+          .collection(_mechanicsCollection)
+          .snapshots()
+          .listen(
+            _applyRemoteMechanicsSnapshot,
+            onError: (Object e) =>
+                debugPrint('Firestore mechanics sync note: $e'),
+          );
     } catch (e) {
       debugPrint('Firestore listener note: $e');
+    }
+  }
+
+  void _applyRemoteMechanicsSnapshot(
+    QuerySnapshot<Map<String, dynamic>> snapshot,
+  ) {
+    final remote = <String, Mechanic>{};
+    for (final doc in snapshot.docs) {
+      final mek = Mechanic.fromFirestore(doc.id, doc.data());
+      if (mek != null) remote[mek.id] = mek;
+    }
+
+    if (!_mechanicsSeedChecked) {
+      _mechanicsSeedChecked = true;
+      _pushMissingSeedMechanics(remote.keys.toSet());
+    }
+
+    final merged = <String, Mechanic>{
+      for (final m in _seedMechanics)
+        if (!_deletedMechanicIds.contains(m.id)) m.id: m,
+      for (final entry in remote.entries)
+        if (!_deletedMechanicIds.contains(entry.key)) entry.key: entry.value,
+      ..._localMechanics,
+    };
+
+    final sorted = merged.values.toList()
+      ..sort((a, b) => _mechanicNumber(b.id).compareTo(_mechanicNumber(a.id)));
+    // Pertahankan urutan seed (MKN-001..007) di bawah, mekanik baru di atas.
+    final seedIds = _seedMechanics.map((m) => m.id).toSet();
+    final newlyAdded = sorted.where((m) => !seedIds.contains(m.id)).toList();
+    final seeded = sorted.where((m) => seedIds.contains(m.id)).toList()
+      ..sort((a, b) => _mechanicNumber(a.id).compareTo(_mechanicNumber(b.id)));
+
+    _mechanics
+      ..clear()
+      ..addAll(newlyAdded)
+      ..addAll(seeded);
+    notifyListeners();
+  }
+
+  void _pushMissingSeedMechanics(Set<String> remoteIds) {
+    final missing = _seedMechanics
+        .where(
+          (m) =>
+              !remoteIds.contains(m.id) &&
+              !_deletedMechanicIds.contains(m.id),
+        )
+        .toList();
+    if (missing.isEmpty) return;
+    try {
+      final collection = FirebaseFirestore.instance.collection(
+        _mechanicsCollection,
+      );
+      final batch = FirebaseFirestore.instance.batch();
+      for (final mek in missing) {
+        batch.set(collection.doc(mek.id), mek.toFirestore());
+      }
+      batch.commit().catchError(
+        (Object e) => debugPrint('Auto-seed mechanics note: $e'),
+      );
+    } catch (e) {
+      debugPrint('Auto-seed mechanics note: $e');
     }
   }
 
@@ -736,11 +899,13 @@ class GajiinStore extends ChangeNotifier {
       _pushMissingSeeds(remote.keys.toSet());
     }
 
-    // Prioritas: seed < input lokal sesi ini < data cloud (ID sama ditimpa).
+    // Prioritas: seed < data cloud < perubahan lokal sesi ini (hapus selalu menang).
     final merged = <String, ServiceTransaction>{
-      for (final t in _seedTransactions) t.id: t,
+      for (final t in _seedTransactions)
+        if (!_deletedTransactionIds.contains(t.id)) t.id: t,
+      for (final entry in remote.entries)
+        if (!_deletedTransactionIds.contains(entry.key)) entry.key: entry.value,
       ..._localTransactions,
-      ...remote,
     };
     for (final trx in merged.values) {
       _ensurePeriodForTransaction(trx);
@@ -755,7 +920,11 @@ class GajiinStore extends ChangeNotifier {
   /// Mengunggah data dummy yang belum ada di Firestore (idempoten, ID tetap).
   void _pushMissingSeeds(Set<String> remoteIds) {
     final missing = _seedTransactions
-        .where((t) => !remoteIds.contains(t.id))
+        .where(
+          (t) =>
+              !remoteIds.contains(t.id) &&
+              !_deletedTransactionIds.contains(t.id),
+        )
         .toList();
     if (missing.isEmpty) return;
     try {
@@ -785,12 +954,24 @@ class GajiinStore extends ChangeNotifier {
     });
   }
 
+  static int _transactionNumber(String id) {
+    if (!id.startsWith('TRX-')) return 0;
+    return int.tryParse(id.substring(4)) ?? 0;
+  }
+
   String _nextTransactionId() {
     var maxNumber = 0;
     for (final t in _transactions) {
-      if (!t.id.startsWith('TRX-')) continue;
-      final number = int.tryParse(t.id.substring(4));
-      if (number != null && number > maxNumber) maxNumber = number;
+      final number = _transactionNumber(t.id);
+      if (number > maxNumber) maxNumber = number;
+    }
+    for (final id in _deletedTransactionIds) {
+      final number = _transactionNumber(id);
+      if (number > maxNumber) maxNumber = number;
+    }
+    for (final id in _seedIds) {
+      final number = _transactionNumber(id);
+      if (number > maxNumber) maxNumber = number;
     }
     return 'TRX-${(maxNumber + 1).toString().padLeft(3, '0')}';
   }
@@ -799,44 +980,135 @@ class GajiinStore extends ChangeNotifier {
   // CRUD Mekanik (khusus Role Admin)
   // --------------------------------------------------------------------------
 
-  void addMechanic({
+  static int _mechanicNumber(String id) {
+    if (!id.startsWith('MKN-')) return 0;
+    return int.tryParse(id.substring(4)) ?? 0;
+  }
+
+  String _nextMechanicId() {
+    var maxNumber = 0;
+    for (final m in _mechanics) {
+      final number = _mechanicNumber(m.id);
+      if (number > maxNumber) maxNumber = number;
+    }
+    for (final id in _deletedMechanicIds) {
+      final number = _mechanicNumber(id);
+      if (number > maxNumber) maxNumber = number;
+    }
+    return 'MKN-${(maxNumber + 1).toString().padLeft(3, '0')}';
+  }
+
+  Mechanic addMechanic({
     required String name,
     required String phone,
     required String specialty,
     required String username,
+    String password = '123456',
     required bool isActive,
   }) {
-    final nextNum = (_mechanics.length + 1).toString().padLeft(3, '0');
-    _mechanics.insert(
-      0,
-      Mechanic(
-        id: 'MKN-$nextNum',
-        name: name,
-        phone: phone,
-        specialty: specialty,
-        username: username,
-        isActive: isActive,
-      ),
+    final cleanUsername = username.trim().toLowerCase();
+    final cleanPassword = password.trim().isEmpty ? '123456' : password.trim();
+    final created = Mechanic(
+      id: _nextMechanicId(),
+      name: name.trim(),
+      phone: phone.trim(),
+      specialty: specialty.trim(),
+      username: cleanUsername,
+      password: cleanPassword,
+      isActive: isActive,
     );
+    _deletedMechanicIds.remove(created.id);
+    _localMechanics[created.id] = created;
+    _mechanics.insert(0, created);
     notifyListeners();
+
+    try {
+      FirebaseFirestore.instance
+          .collection(_mechanicsCollection)
+          .doc(created.id)
+          .set(created.toFirestore())
+          .catchError(
+            (Object e) => debugPrint('Firestore mechanic write note: $e'),
+          );
+    } catch (e) {
+      debugPrint('Firestore mechanic write note: $e');
+    }
+    return created;
   }
 
   void updateMechanic(Mechanic updated) {
-    final index = _mechanics.indexWhere((m) => m.id == updated.id);
+    final normalized = updated.copyWith(
+      name: updated.name.trim(),
+      phone: updated.phone.trim(),
+      specialty: updated.specialty.trim(),
+      username: updated.username.trim().toLowerCase(),
+      password: updated.password.trim().isEmpty
+          ? '123456'
+          : updated.password.trim(),
+    );
+    final index = _mechanics.indexWhere((m) => m.id == normalized.id);
     if (index != -1) {
-      _mechanics[index] = updated;
+      _mechanics[index] = normalized;
+      _localMechanics[normalized.id] = normalized;
       notifyListeners();
+
+      try {
+        FirebaseFirestore.instance
+            .collection(_mechanicsCollection)
+            .doc(normalized.id)
+            .set(normalized.toFirestore())
+            .catchError(
+              (Object e) => debugPrint('Firestore mechanic update note: $e'),
+            );
+      } catch (e) {
+        debugPrint('Firestore mechanic update note: $e');
+      }
     }
   }
 
   void deleteMechanic(String id) {
     _mechanics.removeWhere((m) => m.id == id);
+    _localMechanics.remove(id);
+    _deletedMechanicIds.add(id);
     notifyListeners();
+
+    try {
+      FirebaseFirestore.instance
+          .collection(_mechanicsCollection)
+          .doc(id)
+          .delete()
+          .catchError(
+            (Object e) => debugPrint('Firestore mechanic delete note: $e'),
+          );
+    } catch (e) {
+      debugPrint('Firestore mechanic delete note: $e');
+    }
   }
 
   // --------------------------------------------------------------------------
-  // Catat Transaksi Jasa Motor (khusus Role Admin)
+  // CRUD Transaksi Jasa Motor (khusus Role Admin)
   // --------------------------------------------------------------------------
+
+  void _validateTransactionInput({
+    required String mechanicId,
+    required String serviceType,
+    required int fee,
+    required String motorcycleInfo,
+  }) {
+    final cleanMechanicId = mechanicId.trim();
+    if (cleanMechanicId.isEmpty || findMechanicById(cleanMechanicId) == null) {
+      throw ArgumentError('Mekanik tidak ditemukan: $mechanicId');
+    }
+    if (serviceType.trim().isEmpty) {
+      throw ArgumentError('Jenis jasa servis tidak boleh kosong.');
+    }
+    if (motorcycleInfo.trim().isEmpty) {
+      throw ArgumentError('Keterangan sepeda motor tidak boleh kosong.');
+    }
+    if (fee <= 0) {
+      throw ArgumentError('Biaya jasa harus lebih dari Rp 0.');
+    }
+  }
 
   /// Mencatat transaksi sesuai waktu input ([serviceAt], default sekarang).
   /// Jika waktu input telah melewati periode mingguan sebelumnya, periode baru
@@ -848,17 +1120,24 @@ class GajiinStore extends ChangeNotifier {
     required String motorcycleInfo,
     DateTime? serviceAt,
   }) {
+    _validateTransactionInput(
+      mechanicId: mechanicId,
+      serviceType: serviceType,
+      fee: fee,
+      motorcycleInfo: motorcycleInfo,
+    );
     final recordedAt = serviceAt ?? DateTime.now();
     final targetPeriod = _ensurePeriodForDate(recordedAt);
     final trx = ServiceTransaction(
       id: _nextTransactionId(),
       serviceAt: recordedAt,
       period: targetPeriod.label,
-      mechanicId: mechanicId,
-      motorcycleInfo: motorcycleInfo,
-      serviceType: serviceType,
+      mechanicId: mechanicId.trim(),
+      motorcycleInfo: motorcycleInfo.trim(),
+      serviceType: serviceType.trim(),
       fee: fee,
     );
+    _deletedTransactionIds.remove(trx.id);
     _localTransactions[trx.id] = trx;
     _transactions.add(trx);
     _sortTransactions();
@@ -876,6 +1155,83 @@ class GajiinStore extends ChangeNotifier {
       debugPrint('Firestore write note: $e');
     }
     return trx;
+  }
+
+  /// Memperbarui data transaksi jasa yang sudah tercatat.
+  ServiceTransaction updateTransaction({
+    required String id,
+    required String mechanicId,
+    required String serviceType,
+    required int fee,
+    required String motorcycleInfo,
+    DateTime? serviceAt,
+  }) {
+    final index = _transactions.indexWhere((t) => t.id == id);
+    if (index == -1) {
+      throw StateError('Transaksi tidak ditemukan: $id');
+    }
+    _validateTransactionInput(
+      mechanicId: mechanicId,
+      serviceType: serviceType,
+      fee: fee,
+      motorcycleInfo: motorcycleInfo,
+    );
+
+    final existing = _transactions[index];
+    final effectiveTime = serviceAt ?? existing.serviceAt;
+    final targetPeriod = serviceAt != null
+        ? _ensurePeriodForDate(effectiveTime).label
+        : existing.period;
+    final updated = existing.copyWith(
+      serviceAt: effectiveTime,
+      period: targetPeriod,
+      mechanicId: mechanicId.trim(),
+      serviceType: serviceType.trim(),
+      motorcycleInfo: motorcycleInfo.trim(),
+      fee: fee,
+    );
+
+    _deletedTransactionIds.remove(updated.id);
+    _transactions[index] = updated;
+    _localTransactions[updated.id] = updated;
+    _sortTransactions();
+    _savedPayrollPeriods.remove(existing.period);
+    _savedPayrollPeriods.remove(updated.period);
+    notifyListeners();
+
+    try {
+      FirebaseFirestore.instance
+          .collection(_collection)
+          .doc(updated.id)
+          .set(updated.toFirestore())
+          .catchError((Object e) => debugPrint('Firestore update note: $e'));
+    } catch (e) {
+      debugPrint('Firestore update note: $e');
+    }
+    return updated;
+  }
+
+  /// Menghapus transaksi jasa dari daftar lokal dan Firestore (khusus Admin).
+  ServiceTransaction? deleteTransaction(String id) {
+    final index = _transactions.indexWhere((t) => t.id == id);
+    if (index == -1) return null;
+    final removed = _transactions.removeAt(index);
+    _localTransactions.remove(id);
+    _deletedTransactionIds.add(id);
+    // Transaksi dihapus → gaji periode terkait perlu dihitung ulang.
+    _savedPayrollPeriods.remove(removed.period);
+    notifyListeners();
+
+    try {
+      FirebaseFirestore.instance
+          .collection(_collection)
+          .doc(id)
+          .delete()
+          .catchError((Object e) => debugPrint('Firestore delete note: $e'));
+    } catch (e) {
+      debugPrint('Firestore delete note: $e');
+    }
+    return removed;
   }
 
   void markPayrollSaved(String period) {
@@ -975,14 +1331,14 @@ class GajiinApp extends StatefulWidget {
 
 class _GajiinAppState extends State<GajiinApp> {
   final GajiinStore _store = GajiinStore();
-  UserRole? _activeRole;
+  UserAccount? _activeAccount;
 
-  void _handleLogin(UserRole role) {
-    setState(() => _activeRole = role);
+  void _handleLogin(UserAccount account) {
+    setState(() => _activeAccount = account);
   }
 
   void _handleLogout() {
-    setState(() => _activeRole = null);
+    setState(() => _activeAccount = null);
   }
 
   @override
@@ -1009,15 +1365,20 @@ class _GajiinAppState extends State<GajiinApp> {
   }
 
   Widget _buildHome() {
-    switch (_activeRole) {
+    final account = _activeAccount;
+    switch (account?.role) {
       case UserRole.mekanik:
-        return MekanikShell(store: _store, onLogout: _handleLogout);
+        return MekanikShell(
+          store: _store,
+          mechanicId: account!.mechanicId ?? 'MKN-001',
+          onLogout: _handleLogout,
+        );
       case UserRole.admin:
         return AdminShell(store: _store, onLogout: _handleLogout);
       case UserRole.owner:
         return OwnerShell(store: _store, onLogout: _handleLogout);
       case null:
-        return LoginScreen(onLoginSuccess: _handleLogin);
+        return LoginScreen(store: _store, onLoginSuccess: _handleLogin);
     }
   }
 }
@@ -1219,29 +1580,19 @@ class UserAccount {
   final String password;
   final UserRole role;
   final String name;
+  final String? mechanicId;
 
   const UserAccount({
     required this.username,
     required this.password,
     required this.role,
     required this.name,
+    this.mechanicId,
   });
 }
 
 class AuthService {
-  static const List<UserAccount> registeredAccounts = [
-    UserAccount(
-      username: 'mekanik.andi',
-      password: '123456',
-      role: UserRole.mekanik,
-      name: 'Andi Saputra (Mekanik)',
-    ),
-    UserAccount(
-      username: 'mekanik.budi',
-      password: '123456',
-      role: UserRole.mekanik,
-      name: 'Budi Santoso (Mekanik)',
-    ),
+  static const List<UserAccount> staffAccounts = [
     UserAccount(
       username: 'admin.gudangmotor',
       password: '123456',
@@ -1256,23 +1607,32 @@ class AuthService {
     ),
   ];
 
-  static UserAccount? authenticate(String username, String password) {
+  static UserAccount? authenticate(
+    String username,
+    String password, {
+    List<Mechanic> mechanics = const [],
+  }) {
     final cleanUser = username.trim().toLowerCase();
     final cleanPass = password.trim();
 
-    for (final acc in registeredAccounts) {
-      if (acc.username.toLowerCase() == cleanUser && acc.password == cleanPass) {
+    for (final acc in staffAccounts) {
+      if (acc.username.toLowerCase() == cleanUser &&
+          acc.password == cleanPass) {
         return acc;
       }
     }
-    // Mendukung mekanik terdaftar lainnya dengan prefix 'mekanik.' dan password '123456'
-    if (cleanUser.startsWith('mekanik.') && cleanPass == '123456') {
-      return UserAccount(
-        username: cleanUser,
-        password: cleanPass,
-        role: UserRole.mekanik,
-        name: cleanUser,
-      );
+
+    for (final mechanic in mechanics) {
+      if (mechanic.username.trim().toLowerCase() == cleanUser &&
+          mechanic.password == cleanPass) {
+        return UserAccount(
+          username: mechanic.username,
+          password: mechanic.password,
+          role: UserRole.mekanik,
+          name: mechanic.name,
+          mechanicId: mechanic.id,
+        );
+      }
     }
     return null;
   }
@@ -1283,8 +1643,14 @@ class AuthService {
 // ============================================================================
 
 class LoginScreen extends StatefulWidget {
-  final ValueChanged<UserRole> onLoginSuccess;
-  const LoginScreen({super.key, required this.onLoginSuccess});
+  final GajiinStore store;
+  final ValueChanged<UserAccount> onLoginSuccess;
+
+  const LoginScreen({
+    super.key,
+    required this.store,
+    required this.onLoginSuccess,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -1315,7 +1681,11 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    final account = AuthService.authenticate(username, password);
+    final account = AuthService.authenticate(
+      username,
+      password,
+      mechanics: widget.store.mechanics,
+    );
     if (account == null) {
       setState(() {
         _errorMessage =
@@ -1325,7 +1695,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     setState(() => _errorMessage = null);
-    widget.onLoginSuccess(account.role);
+    widget.onLoginSuccess(account);
   }
 
   @override
@@ -1626,17 +1996,21 @@ class _LoginScreenState extends State<LoginScreen> {
 
 class MekanikShell extends StatefulWidget {
   final GajiinStore store;
+  final String mechanicId;
   final VoidCallback onLogout;
 
-  const MekanikShell({super.key, required this.store, required this.onLogout});
+  const MekanikShell({
+    super.key,
+    required this.store,
+    required this.mechanicId,
+    required this.onLogout,
+  });
 
   @override
   State<MekanikShell> createState() => _MekanikShellState();
 }
 
 class _MekanikShellState extends State<MekanikShell> {
-  // Akun mekanik yang sedang login pada demo ini: Andi Saputra (MKN-001)
-  static const _currentMechanicId = 'MKN-001';
   int _tabIndex = 0;
 
   @override
@@ -1644,9 +2018,33 @@ class _MekanikShellState extends State<MekanikShell> {
     return AnimatedBuilder(
       animation: widget.store,
       builder: (context, _) {
-        final mechanic =
-            widget.store.findMechanicById(_currentMechanicId) ??
-            widget.store.mechanics.first;
+        final mechanic = widget.store.findMechanicById(widget.mechanicId);
+        if (mechanic == null) {
+          return Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Data akun mekanik tidak ditemukan.',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton(
+                      onPressed: widget.onLogout,
+                      child: const Text('Kembali ke Login'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
         final myJobs = widget.store.transactionsByMechanic(mechanic.id);
 
         return Scaffold(
@@ -1824,7 +2222,8 @@ class _MekanikSlipArchiveTabState extends State<_MekanikSlipArchiveTab> {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                initialValue: _selectedPeriod,
+                key: ValueKey(selectedArchive.period),
+                initialValue: selectedArchive.period,
                 decoration: InputDecoration(
                   filled: true,
                   fillColor: AppColors.surfaceSoft,
@@ -2078,10 +2477,10 @@ class _MekanikSlipDetailPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
+                          const Text(
                             'SLIP GAJI DIGITAL · GAJIIN',
                             style: TextStyle(
                               fontFamily: 'monospace',
@@ -2090,8 +2489,8 @@ class _MekanikSlipDetailPage extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            'NO. 1226-W2-001',
-                            style: TextStyle(
+                            'NO. 1226-${mechanic.id}',
+                            style: const TextStyle(
                               fontFamily: 'monospace',
                               fontSize: 10,
                               color: AppColors.textMuted,
@@ -2412,7 +2811,21 @@ class _MekanikHistoryTab extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppColors.border),
           ),
-          child: ListView.separated(
+          child: jobs.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(
+                    child: Text(
+                      'Belum ada riwayat transaksi servis motor untuk akun ini.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                )
+              : ListView.separated(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: jobs.length,
@@ -2595,7 +3008,11 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
     final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
     final specCtrl = TextEditingController(text: existing?.specialty ?? '');
     final userCtrl = TextEditingController(text: existing?.username ?? '');
+    final passCtrl = TextEditingController(
+      text: existing?.password ?? '123456',
+    );
     bool isActive = existing?.isActive ?? true;
+    String? validationError;
 
     showModalBottomSheet(
       context: context,
@@ -2628,6 +3045,26 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
+                    if (validationError != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.orangeSoft,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.orange),
+                        ),
+                        child: Text(
+                          validationError!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.orangeDeep,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 14),
                     _modalField('Nama Lengkap Mekanik *', nameCtrl),
                     const SizedBox(height: 10),
@@ -2635,7 +3072,17 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
                     const SizedBox(height: 10),
                     _modalField('Keahlian Sepeda Motor *', specCtrl),
                     const SizedBox(height: 10),
-                    _modalField('Username Login Mekanik *', userCtrl),
+                    _modalField(
+                      'Username Login Mekanik *',
+                      userCtrl,
+                      hintText: 'Contoh: mekanik.rizki',
+                    ),
+                    const SizedBox(height: 10),
+                    _modalField(
+                      'Password Login Mekanik *',
+                      passCtrl,
+                      hintText: 'Default: 123456',
+                    ),
                     const SizedBox(height: 10),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
@@ -2653,34 +3100,85 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
                       height: 48,
                       child: ElevatedButton(
                         onPressed: () {
-                          if (nameCtrl.text.trim().isEmpty ||
-                              phoneCtrl.text.trim().isEmpty) {
+                          final cleanName = nameCtrl.text.trim();
+                          final cleanPhone = phoneCtrl.text.trim();
+                          final cleanSpec = specCtrl.text.trim();
+                          final cleanUser = userCtrl.text.trim().toLowerCase();
+                          final cleanPass = passCtrl.text.trim();
+
+                          if (cleanName.isEmpty || cleanPhone.isEmpty) {
+                            setModalState(() {
+                              validationError =
+                                  'Nama lengkap dan nomor HP mekanik wajib diisi.';
+                            });
                             return;
                           }
+                          if (cleanUser.isEmpty) {
+                            setModalState(() {
+                              validationError =
+                                  'Username login mekanik wajib diisi.';
+                            });
+                            return;
+                          }
+                          if (cleanPass.isEmpty) {
+                            setModalState(() {
+                              validationError =
+                                  'Password login mekanik wajib diisi.';
+                            });
+                            return;
+                          }
+                          if (widget.store.isUsernameTaken(
+                            cleanUser,
+                            excludeMechanicId: existing?.id,
+                          )) {
+                            setModalState(() {
+                              validationError =
+                                  'Username "$cleanUser" sudah digunakan akun lain.';
+                            });
+                            return;
+                          }
+
                           if (existing == null) {
-                            widget.store.addMechanic(
-                              name: nameCtrl.text.trim(),
-                              phone: phoneCtrl.text.trim(),
-                              specialty: specCtrl.text.trim().isEmpty
+                            final created = widget.store.addMechanic(
+                              name: cleanName,
+                              phone: cleanPhone,
+                              specialty: cleanSpec.isEmpty
                                   ? 'Servis Sepeda Motor'
-                                  : specCtrl.text.trim(),
-                              username: userCtrl.text.trim().isEmpty
-                                  ? 'mekanik.baru'
-                                  : userCtrl.text.trim(),
+                                  : cleanSpec,
+                              username: cleanUser,
+                              password: cleanPass,
                               isActive: isActive,
+                            );
+                            Navigator.of(ctx).pop();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Mekanik ${created.name} ditambahkan (login: ${created.username})',
+                                ),
+                              ),
                             );
                           } else {
                             widget.store.updateMechanic(
                               existing.copyWith(
-                                name: nameCtrl.text.trim(),
-                                phone: phoneCtrl.text.trim(),
-                                specialty: specCtrl.text.trim(),
-                                username: userCtrl.text.trim(),
+                                name: cleanName,
+                                phone: cleanPhone,
+                                specialty: cleanSpec.isEmpty
+                                    ? existing.specialty
+                                    : cleanSpec,
+                                username: cleanUser,
+                                password: cleanPass,
                                 isActive: isActive,
                               ),
                             );
+                            Navigator.of(ctx).pop();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Data mekanik $cleanName diperbarui.',
+                                ),
+                              ),
+                            );
                           }
-                          Navigator.of(ctx).pop();
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.orange,
@@ -2736,11 +3234,16 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
     );
   }
 
-  Widget _modalField(String label, TextEditingController ctrl) {
+  Widget _modalField(
+    String label,
+    TextEditingController ctrl, {
+    String? hintText,
+  }) {
     return TextField(
       controller: ctrl,
       decoration: InputDecoration(
         labelText: label,
+        hintText: hintText,
         filled: true,
         fillColor: AppColors.surface,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -2830,15 +3333,17 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppColors.border),
           ),
-          child: ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: filtered.length,
-            separatorBuilder: (_, _) =>
-                const Divider(height: 1, color: AppColors.divider),
-            itemBuilder: (_, index) {
-              final m = filtered[index];
-              return ListTile(
+          child: Material(
+            type: MaterialType.transparency,
+            child: ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: filtered.length,
+              separatorBuilder: (_, _) =>
+                  const Divider(height: 1, color: AppColors.divider),
+              itemBuilder: (_, index) {
+                final m = filtered[index];
+                return ListTile(
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 4,
@@ -2868,7 +3373,7 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
                   ),
                 ),
                 subtitle: Text(
-                  '${m.phone} · ${m.specialty}',
+                  '${m.phone} · ${m.specialty}\n@${m.username}',
                   style: const TextStyle(
                     fontFamily: 'monospace',
                     fontSize: 10.5,
@@ -2905,6 +3410,7 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
                 onTap: () => _openMechanicForm(existing: m),
               );
             },
+          ),
           ),
         ),
         const SizedBox(height: 16),
@@ -2976,29 +3482,191 @@ class _AdminTransactionsTab extends StatefulWidget {
 class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
   late String _selectedPeriod;
 
+  static const _defaultServiceTypes = [
+    'Ganti Oli & Servis CVT',
+    'Tune Up & Servis Injeksi',
+    'Servis Rem & Ganti Kampas',
+    'Perbaikan Mesin Ringan',
+    'Servis Kelistrikan & Cek Aki',
+  ];
+
   @override
   void initState() {
     super.initState();
     _selectedPeriod = widget.store.currentPeriod.label;
   }
 
-  void _openAddTransactionModal() {
+  Future<void> _confirmDeleteTransaction(
+    ServiceTransaction trx, {
+    BuildContext? modalContext,
+  }) async {
+    final mekName =
+        widget.store.findMechanicById(trx.mechanicId)?.name ?? trx.mechanicId;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) {
+        return AlertDialog(
+          backgroundColor: AppColors.warmPaper,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: const Text(
+            'Hapus Transaksi?',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Transaksi ${trx.id} akan dihapus secara permanen dari periode ${trx.period}.',
+                style: const TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      mekName,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${trx.motorcycleInfo} · ${trx.serviceType}',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      formatRupiah(trx.fee),
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.orangeDeep,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Total jasa & perhitungan gaji mekanik pada periode ini akan diperbarui otomatis.',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(false),
+              child: const Text(
+                'BATAL',
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.orangeDeep,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: const Text(
+                'HAPUS',
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true) return;
+
+    final removed = widget.store.deleteTransaction(trx.id);
+    if (modalContext != null && modalContext.mounted) {
+      Navigator.of(modalContext).pop();
+    }
+    if (removed != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Transaksi ${removed.id} (${formatRupiah(removed.fee)}) berhasil dihapus.',
+          ),
+        ),
+      );
+    }
+  }
+
+  void _openTransactionModal({ServiceTransaction? existing}) {
     final activeMechanics = widget.store.mechanics
         .where((m) => m.isActive)
         .toList();
-    String selectedMechanicId = activeMechanics.first.id;
-    String selectedService = 'Ganti Oli & Servis CVT';
-    final feeCtrl = TextEditingController();
-    final motorCtrl = TextEditingController();
-    String? validationError;
+    final selectableMechanics = <Mechanic>[...activeMechanics];
+    if (existing != null) {
+      final existingMechanic = widget.store.findMechanicById(
+        existing.mechanicId,
+      );
+      if (existingMechanic != null &&
+          selectableMechanics.every((m) => m.id != existingMechanic.id)) {
+        selectableMechanics.insert(0, existingMechanic);
+      }
+    }
+    if (selectableMechanics.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Belum ada mekanik aktif. Tambahkan mekanik terlebih dahulu.',
+          ),
+        ),
+      );
+      return;
+    }
 
-    const serviceTypes = [
-      'Ganti Oli & Servis CVT',
-      'Tune Up & Servis Injeksi',
-      'Servis Rem & Ganti Kampas',
-      'Perbaikan Mesin Ringan',
-      'Servis Kelistrikan & Cek Aki',
-    ];
+    String selectedMechanicId =
+        existing != null &&
+            selectableMechanics.any((m) => m.id == existing.mechanicId)
+        ? existing.mechanicId
+        : selectableMechanics.first.id;
+
+    final serviceTypes = <String>[..._defaultServiceTypes];
+    if (existing != null && !serviceTypes.contains(existing.serviceType)) {
+      serviceTypes.insert(0, existing.serviceType);
+    }
+    String selectedService = existing?.serviceType ?? serviceTypes.first;
+    final feeCtrl = TextEditingController(
+      text: existing != null ? existing.fee.toString() : '',
+    );
+    final motorCtrl = TextEditingController(
+      text: existing?.motorcycleInfo ?? '',
+    );
+    String? validationError;
 
     showModalBottomSheet(
       context: context,
@@ -3028,9 +3696,11 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Catat Jasa Sepeda Motor',
-                      style: TextStyle(
+                    Text(
+                      existing == null
+                          ? 'Catat Jasa Sepeda Motor'
+                          : 'Ubah Transaksi ${existing.id}',
+                      style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
                       ),
@@ -3066,11 +3736,15 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
-                      items: activeMechanics
+                      items: selectableMechanics
                           .map(
                             (m) => DropdownMenuItem(
                               value: m.id,
-                              child: Text('${m.name} (${m.id})'),
+                              child: Text(
+                                m.isActive
+                                    ? '${m.name} (${m.id})'
+                                    : '${m.name} (${m.id} · Nonaktif)',
+                              ),
                             ),
                           )
                           .toList(),
@@ -3181,36 +3855,69 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                       height: 48,
                       child: ElevatedButton(
                         onPressed: () {
-                          // Validasi sesuai BPMN: tolak jika data belum lengkap
-                          if (parsedFee <= 0 || motorCtrl.text.trim().isEmpty) {
+                          final cleanMotor = motorCtrl.text.trim();
+                          // Validasi sesuai BPMN: tolak jika data belum lengkap / tidak valid
+                          if (parsedFee <= 0 || cleanMotor.isEmpty) {
                             setModalState(() {
-                              validationError = 'Data belum lengkap! Isi biaya jasa (> 0) dan tipe sepeda motor.';
+                              validationError =
+                                  'Data belum lengkap! Isi biaya jasa (> 0) dan tipe sepeda motor.';
                             });
                             return;
                           }
-                          final prevPeriodCount = widget.store.periods.length;
-                          final added = widget.store.addTransaction(
-                            mechanicId: selectedMechanicId,
-                            serviceType: selectedService,
-                            fee: parsedFee,
-                            motorcycleInfo: motorCtrl.text.trim(),
-                          );
-                          final createdNewPeriod =
-                              widget.store.periods.length > prevPeriodCount;
-                          if (_selectedPeriod != added.period) {
-                            setState(() {
-                              _selectedPeriod = added.period;
+                          if (widget.store.findMechanicById(
+                                selectedMechanicId,
+                              ) ==
+                              null) {
+                            setModalState(() {
+                              validationError =
+                                  'Mekanik terpilih tidak ditemukan. Pilih mekanik yang valid.';
                             });
+                            return;
                           }
-                          Navigator.of(ctx).pop();
-                          if (createdNewPeriod && mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Periode baru "${added.period}" otomatis dibuat & transaksi tersimpan.',
-                                ),
-                              ),
+
+                          if (existing == null) {
+                            final prevPeriodCount = widget.store.periods.length;
+                            final added = widget.store.addTransaction(
+                              mechanicId: selectedMechanicId,
+                              serviceType: selectedService,
+                              fee: parsedFee,
+                              motorcycleInfo: cleanMotor,
                             );
+                            final createdNewPeriod =
+                                widget.store.periods.length > prevPeriodCount;
+                            if (_selectedPeriod != added.period) {
+                              setState(() {
+                                _selectedPeriod = added.period;
+                              });
+                            }
+                            Navigator.of(ctx).pop();
+                            if (createdNewPeriod && mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Periode baru "${added.period}" otomatis dibuat & transaksi tersimpan.',
+                                  ),
+                                ),
+                              );
+                            }
+                          } else {
+                            widget.store.updateTransaction(
+                              id: existing.id,
+                              mechanicId: selectedMechanicId,
+                              serviceType: selectedService,
+                              fee: parsedFee,
+                              motorcycleInfo: cleanMotor,
+                            );
+                            Navigator.of(ctx).pop();
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Transaksi ${existing.id} berhasil diperbarui.',
+                                  ),
+                                ),
+                              );
+                            }
                           }
                         },
                         style: ElevatedButton.styleFrom(
@@ -3221,15 +3928,44 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        child: const Text(
-                          'SIMPAN TRANSAKSI JASA →',
-                          style: TextStyle(
+                        child: Text(
+                          existing == null
+                              ? 'SIMPAN TRANSAKSI JASA →'
+                              : 'SIMPAN PERUBAHAN →',
+                          style: const TextStyle(
                             fontFamily: 'monospace',
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
                     ),
+                    if (existing != null) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 44,
+                        child: OutlinedButton(
+                          onPressed: () => _confirmDeleteTransaction(
+                            existing,
+                            modalContext: ctx,
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.orangeDeep,
+                            side: const BorderSide(color: AppColors.orange),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Text(
+                            'HAPUS TRANSAKSI INI',
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -3379,99 +4115,179 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: AppColors.border),
               ),
-              child: ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: trxList.length,
-                separatorBuilder: (_, _) =>
-                    const Divider(height: 1, color: AppColors.divider),
-                itemBuilder: (_, index) {
-                  final t = trxList[index];
-                  final mekName =
-                      widget.store.findMechanicById(t.mechanicId)?.name ??
-                      t.mechanicId;
-                  return Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: 68,
-                          child: Column(
+              child: trxList.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(
+                        child: Text(
+                          'Belum ada transaksi servis motor pada periode ini.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: trxList.length,
+                      separatorBuilder: (_, _) =>
+                          const Divider(height: 1, color: AppColors.divider),
+                      itemBuilder: (_, index) {
+                        final t = trxList[index];
+                        final mekName =
+                            widget.store.findMechanicById(t.mechanicId)?.name ??
+                            t.mechanicId;
+                        return Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              TransactionTimeText(
-                                key: ValueKey('${t.id}_${t.serviceAt.microsecondsSinceEpoch}'),
-                                transaction: t,
-                                style: const TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.bold,
+                              SizedBox(
+                                width: 68,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    TransactionTimeText(
+                                      key: ValueKey(
+                                        '${t.id}_${t.serviceAt.microsecondsSinceEpoch}',
+                                      ),
+                                      transaction: t,
+                                      style: const TextStyle(
+                                        fontFamily: 'monospace',
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    Text(
+                                      t.dateLabel,
+                                      style: const TextStyle(
+                                        fontFamily: 'monospace',
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                    Text(
+                                      t.id,
+                                      style: const TextStyle(
+                                        fontFamily: 'monospace',
+                                        fontSize: 8.5,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              Text(
-                                t.dateLabel,
-                                style: const TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textSecondary,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      mekName,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${t.motorcycleInfo} · ${t.serviceType}',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '80% MEKANIK ${formatRupiah(t.mechanicShare)}',
+                                      style: const TextStyle(
+                                        fontFamily: 'monospace',
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.orangeText,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              Text(
-                                t.id,
-                                style: const TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: 8.5,
-                                  color: AppColors.textMuted,
-                                ),
+                              const SizedBox(width: 8),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    formatRupiah(t.fee),
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      InkWell(
+                                        key: ValueKey('edit_trx_${t.id}'),
+                                        onTap: () => _openTransactionModal(
+                                          existing: t,
+                                        ),
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Tooltip(
+                                          message: 'Ubah transaksi',
+                                          child: Container(
+                                            padding: const EdgeInsets.all(6),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.surfaceSoft,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color: AppColors.border,
+                                              ),
+                                            ),
+                                            child: const Icon(
+                                              Icons.edit_outlined,
+                                              size: 15,
+                                              color: AppColors.textSecondary,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      InkWell(
+                                        key: ValueKey('delete_trx_${t.id}'),
+                                        onTap: () =>
+                                            _confirmDeleteTransaction(t),
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Tooltip(
+                                          message: 'Hapus transaksi',
+                                          child: Container(
+                                            padding: const EdgeInsets.all(6),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.orangeSoft,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color: AppColors.orange,
+                                              ),
+                                            ),
+                                            child: const Icon(
+                                              Icons.delete_outline_rounded,
+                                              size: 15,
+                                              color: AppColors.orangeDeep,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                        ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                mekName,
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                '${t.motorcycleInfo} · ${t.serviceType}',
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '80% MEKANIK ${formatRupiah(t.mechanicShare)}',
-                                style: const TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.orangeText,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          formatRupiah(t.fee),
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
             ),
           ],
         ),
@@ -3479,7 +4295,7 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
           right: 20,
           bottom: 20,
           child: FloatingActionButton.extended(
-            onPressed: _openAddTransactionModal,
+            onPressed: () => _openTransactionModal(),
             backgroundColor: AppColors.orange,
             foregroundColor: AppColors.carbon,
             icon: const Icon(Icons.add_rounded),
@@ -3701,23 +4517,25 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppColors.border),
           ),
-          child: ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: mechanicsWithJobs.length,
-            separatorBuilder: (_, _) =>
-                const Divider(height: 1, color: AppColors.divider),
-            itemBuilder: (_, index) {
-              final m = mechanicsWithJobs[index];
-              final fee = widget.store.totalFeeByMechanic(
-                m.id,
-                period: _selectedPeriod,
-              );
-              final share80 = (fee * 0.8).round();
-              final share20 = fee - share80;
-              final checked = _selectedIds.contains(m.id);
+          child: Material(
+            type: MaterialType.transparency,
+            child: ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: mechanicsWithJobs.length,
+              separatorBuilder: (_, _) =>
+                  const Divider(height: 1, color: AppColors.divider),
+              itemBuilder: (_, index) {
+                final m = mechanicsWithJobs[index];
+                final fee = widget.store.totalFeeByMechanic(
+                  m.id,
+                  period: _selectedPeriod,
+                );
+                final share80 = (fee * 0.8).round();
+                final share20 = fee - share80;
+                final checked = _selectedIds.contains(m.id);
 
-              return CheckboxListTile(
+                return CheckboxListTile(
                 value: checked,
                 activeColor: AppColors.carbon,
                 controlAffinity: ListTileControlAffinity.leading,
@@ -3769,6 +4587,7 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
                 ),
               );
             },
+          ),
           ),
         ),
         const SizedBox(height: 16),
