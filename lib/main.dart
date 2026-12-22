@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   runApp(const GajiinApp());
@@ -586,8 +586,9 @@ class RoleHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final badgeBg =
-        role == UserRole.owner ? AppColors.orangeDeep : AppColors.orange;
+    final badgeBg = role == UserRole.owner
+        ? AppColors.orangeDeep
+        : AppColors.orange;
     final badgeFg = role == UserRole.admin ? AppColors.carbon : Colors.white;
 
     return Container(
@@ -597,9 +598,7 @@ class RoleHeader extends StatelessWidget {
           end: Alignment.bottomCenter,
           colors: [AppColors.carbonTop, AppColors.carbonBottom],
         ),
-        border: Border(
-          left: BorderSide(color: AppColors.orange, width: 4),
-        ),
+        border: Border(left: BorderSide(color: AppColors.orange, width: 4)),
       ),
       child: SafeArea(
         bottom: false,
@@ -612,8 +611,11 @@ class RoleHeader extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: IconButton(
-                    icon: const Icon(Icons.chevron_left,
-                        color: Colors.white, size: 28),
+                    icon: const Icon(
+                      Icons.chevron_left,
+                      color: Colors.white,
+                      size: 28,
+                    ),
                     onPressed: () => Navigator.of(context).pop(),
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
@@ -655,8 +657,10 @@ class RoleHeader extends StatelessWidget {
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: badgeBg,
                   borderRadius: BorderRadius.circular(8),
@@ -675,8 +679,11 @@ class RoleHeader extends StatelessWidget {
               IconButton(
                 tooltip: 'Keluar / Ganti Role',
                 onPressed: onLogout,
-                icon: const Icon(Icons.logout_rounded,
-                    color: Color(0xFFA39B8B), size: 20),
+                icon: const Icon(
+                  Icons.logout_rounded,
+                  color: Color(0xFFA39B8B),
+                  size: 20,
+                ),
               ),
             ],
           ),
@@ -705,7 +712,9 @@ class SplitRatioBar extends StatelessWidget {
             flex: 20,
             child: Container(
               height: 8,
-              color: darkBackground ? AppColors.textSecondary : AppColors.carbon,
+              color: darkBackground
+                  ? AppColors.textSecondary
+                  : AppColors.carbon,
             ),
           ),
         ],
@@ -729,8 +738,9 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   UserRole _selectedRole = UserRole.mekanik;
   late final TextEditingController _userController;
-  final TextEditingController _passController =
-      TextEditingController(text: '123456');
+  final TextEditingController _passController = TextEditingController(
+    text: '123456',
+  );
   bool _rememberMe = true;
   String? _errorMessage;
 
@@ -763,8 +773,7 @@ class _LoginScreenState extends State<LoginScreen> {
     // Validasi sederhana sesuai alur BPMN Login
     if (username.isEmpty || password.length < 4) {
       setState(() {
-        _errorMessage =
-            'Username atau password belum valid. Periksa kembali lalu coba masuk lagi.';
+        _errorMessage = 'Username atau password belum valid. Periksa kembali lalu coba masuk lagi.';
       });
       return;
     }
@@ -846,8 +855,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 14),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFF24221E),
                       borderRadius: BorderRadius.circular(8),
@@ -905,7 +916,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       const Text(
                         'Pilih role lalu masuk dengan akun Gajiin Anda.',
                         style: TextStyle(
-                            fontSize: 12.5, color: AppColors.textSecondary),
+                          fontSize: 12.5,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
 
                       if (_errorMessage != null) ...[
@@ -961,16 +974,22 @@ class _LoginScreenState extends State<LoginScreen> {
                           filled: true,
                           fillColor: AppColors.surface,
                           contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 10),
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                             borderSide: const BorderSide(
-                                color: AppColors.orange, width: 1.5),
+                              color: AppColors.orange,
+                              width: 1.5,
+                            ),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                             borderSide: const BorderSide(
-                                color: AppColors.orange, width: 2),
+                              color: AppColors.orange,
+                              width: 2,
+                            ),
                           ),
                         ),
                         items: UserRole.values.map((role) {
@@ -980,7 +999,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               children: [
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 3),
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: AppColors.orangeSoft,
                                     borderRadius: BorderRadius.circular(6),
@@ -1046,7 +1067,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           const Text(
                             'Ingat saya',
                             style: TextStyle(
-                                fontSize: 12.5, color: AppColors.textSecondary),
+                              fontSize: 12.5,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                           const Spacer(),
                           const Text(
@@ -1081,7 +1104,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               Text(
                                 'Masuk ke Aplikasi',
                                 style: TextStyle(
-                                    fontSize: 15, fontWeight: FontWeight.w800),
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                               Icon(Icons.arrow_forward_rounded, size: 20),
                             ],
@@ -1093,7 +1118,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Text(
                           'Belum punya akun? Hubungi Admin Bengkel Gudang Motor.',
                           style: TextStyle(
-                              fontSize: 11.5, color: AppColors.textMuted),
+                            fontSize: 11.5,
+                            color: AppColors.textMuted,
+                          ),
                         ),
                       ),
                     ],
@@ -1145,11 +1172,7 @@ class MekanikShell extends StatefulWidget {
   final GajiinStore store;
   final VoidCallback onLogout;
 
-  const MekanikShell({
-    super.key,
-    required this.store,
-    required this.onLogout,
-  });
+  const MekanikShell({super.key, required this.store, required this.onLogout});
 
   @override
   State<MekanikShell> createState() => _MekanikShellState();
@@ -1165,7 +1188,8 @@ class _MekanikShellState extends State<MekanikShell> {
     return AnimatedBuilder(
       animation: widget.store,
       builder: (context, _) {
-        final mechanic = widget.store.findMechanicById(_currentMechanicId) ??
+        final mechanic =
+            widget.store.findMechanicById(_currentMechanicId) ??
             widget.store.mechanics.first;
         final myJobs = widget.store.transactionsByMechanic(mechanic.id);
 
@@ -1188,10 +1212,7 @@ class _MekanikShellState extends State<MekanikShell> {
                         previousArchives: widget.store.previousArchives,
                         onOpenHistory: () => setState(() => _tabIndex = 1),
                       )
-                    : _MekanikHistoryTab(
-                        mechanic: mechanic,
-                        jobs: myJobs,
-                      ),
+                    : _MekanikHistoryTab(mechanic: mechanic, jobs: myJobs),
               ),
             ],
           ),
@@ -1201,8 +1222,10 @@ class _MekanikShellState extends State<MekanikShell> {
             backgroundColor: AppColors.surface,
             selectedItemColor: AppColors.orange,
             unselectedItemColor: AppColors.textMuted,
-            selectedLabelStyle:
-                const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            selectedLabelStyle: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
             items: const [
               BottomNavigationBarItem(
                 icon: Icon(Icons.description_outlined),
@@ -1243,8 +1266,8 @@ class _MekanikSlipArchiveTab extends StatelessWidget {
       serviceCount: currentJobs.length,
       totalFee: currentFee,
     );
-    final monthlyTotal = currentWeek.mechanicShare +
-        previousArchives.first.mechanicShare;
+    final monthlyTotal =
+        currentWeek.mechanicShare + previousArchives.first.mechanicShare;
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -1417,8 +1440,9 @@ class _MekanikSlipArchiveTab extends StatelessWidget {
                     fontFamily: 'monospace',
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
-                    color:
-                        isLatest ? AppColors.orangeText : AppColors.textSecondary,
+                    color: isLatest
+                        ? AppColors.orangeText
+                        : AppColors.textSecondary,
                   ),
                 ),
               ],
@@ -1584,7 +1608,10 @@ class _MekanikSlipDetailPage extends StatelessWidget {
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(12),
                           gradient: const LinearGradient(
-                            colors: [AppColors.carbonTop, AppColors.carbonBottom],
+                            colors: [
+                              AppColors.carbonTop,
+                              AppColors.carbonBottom,
+                            ],
                           ),
                         ),
                         child: Row(
@@ -1628,7 +1655,9 @@ class _MekanikSlipDetailPage extends StatelessWidget {
                       const SizedBox(height: 14),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 10),
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.orangeSoft,
                           borderRadius: BorderRadius.circular(10),
@@ -1647,12 +1676,16 @@ class _MekanikSlipDetailPage extends StatelessWidget {
                             ),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 4),
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(
-                                    color: AppColors.orange, width: 1.5),
+                                  color: AppColors.orange,
+                                  width: 1.5,
+                                ),
                               ),
                               child: const Text(
                                 'LUNAS',
@@ -1673,7 +1706,9 @@ class _MekanikSlipDetailPage extends StatelessWidget {
                         children: [
                           _signatureBlock('PENERIMA (MEKANIK)', mechanic.name),
                           _signatureBlock(
-                              'ADMIN (STAFF GUDANG)', 'Ryan Munandar'),
+                            'ADMIN (STAFF GUDANG)',
+                            'Ryan Munandar',
+                          ),
                         ],
                       ),
                     ],
@@ -1688,23 +1723,28 @@ class _MekanikSlipDetailPage extends StatelessWidget {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                  'Slip gaji ${archive.period} disimpan sebagai PDF.'),
+                                'Slip gaji ${archive.period} disimpan sebagai PDF.',
+                              ),
                             ),
                           );
                         },
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.carbon,
                           side: const BorderSide(
-                              color: AppColors.carbon, width: 1.5),
+                            color: AppColors.carbon,
+                            width: 1.5,
+                          ),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                         child: const Text(
                           'UNDUH PDF',
                           style: TextStyle(
-                              fontFamily: 'monospace',
-                              fontWeight: FontWeight.bold),
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
@@ -1718,13 +1758,15 @@ class _MekanikSlipDetailPage extends StatelessWidget {
                           elevation: 0,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                         child: const Text(
                           'LIHAT RIWAYAT →',
                           style: TextStyle(
-                              fontFamily: 'monospace',
-                              fontWeight: FontWeight.bold),
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
@@ -1745,14 +1787,18 @@ class _MekanikSlipDetailPage extends StatelessWidget {
         Text(
           label,
           style: const TextStyle(
-              fontFamily: 'monospace', fontSize: 10, color: AppColors.textMuted),
+            fontFamily: 'monospace',
+            fontSize: 10,
+            color: AppColors.textMuted,
+          ),
         ),
         Text(
           value,
           style: const TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 10.5,
-              fontWeight: FontWeight.bold),
+            fontFamily: 'monospace',
+            fontSize: 10.5,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ],
     );
@@ -1762,9 +1808,13 @@ class _MekanikSlipDetailPage extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label,
-            style: const TextStyle(
-                fontSize: 12.5, color: AppColors.textSecondary)),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12.5,
+            color: AppColors.textSecondary,
+          ),
+        ),
         Text(
           value,
           style: TextStyle(
@@ -1785,11 +1835,16 @@ class _MekanikSlipDetailPage extends StatelessWidget {
         Text(
           role,
           style: const TextStyle(
-              fontFamily: 'monospace', fontSize: 9, color: AppColors.textMuted),
+            fontFamily: 'monospace',
+            fontSize: 9,
+            color: AppColors.textMuted,
+          ),
         ),
         const SizedBox(height: 4),
-        Text(name,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+        Text(
+          name,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
       ],
     );
   }
@@ -1867,8 +1922,10 @@ class _MekanikHistoryTab extends StatelessWidget {
             itemBuilder: (_, index) {
               final job = jobs[index];
               return Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 child: Row(
                   children: [
                     SizedBox(
@@ -1995,8 +2052,10 @@ class _AdminShellState extends State<AdminShell> {
             backgroundColor: AppColors.surface,
             selectedItemColor: AppColors.orange,
             unselectedItemColor: AppColors.textMuted,
-            selectedLabelStyle:
-                const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+            selectedLabelStyle: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
             items: const [
               BottomNavigationBarItem(
                 icon: Icon(Icons.person_outline_rounded),
@@ -2081,8 +2140,10 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
                     const SizedBox(height: 10),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Status Aktif Bekerja',
-                          style: TextStyle(fontWeight: FontWeight.w600)),
+                      title: const Text(
+                        'Status Aktif Bekerja',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
                       activeColor: AppColors.orange,
                       value: isActive,
                       onChanged: (v) => setModalState(() => isActive = v),
@@ -2127,13 +2188,15 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
                           foregroundColor: AppColors.carbon,
                           elevation: 0,
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                         child: const Text(
                           'SIMPAN DATA MEKANIK',
                           style: TextStyle(
-                              fontFamily: 'monospace',
-                              fontWeight: FontWeight.bold),
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
@@ -2151,13 +2214,15 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
                             foregroundColor: AppColors.orangeDeep,
                             side: const BorderSide(color: AppColors.orange),
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
                           child: const Text(
                             'HAPUS DATA MEKANIK INI',
                             style: TextStyle(
-                                fontFamily: 'monospace',
-                                fontWeight: FontWeight.bold),
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
@@ -2227,8 +2292,11 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
               _verticalLine(),
               _statBox('AKTIF', '$activeCount', AppColors.orange),
               _verticalLine(),
-              _statBox('CUTI', '${all.length - activeCount}',
-                  AppColors.textPrimary),
+              _statBox(
+                'CUTI',
+                '${all.length - activeCount}',
+                AppColors.textPrimary,
+              ),
             ],
           ),
         ),
@@ -2272,8 +2340,10 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
             itemBuilder: (_, index) {
               final m = filtered[index];
               return ListTile(
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 4,
+                ),
                 leading: Container(
                   width: 38,
                   height: 38,
@@ -2291,9 +2361,13 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
                     ),
                   ),
                 ),
-                title: Text(m.name,
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w700)),
+                title: Text(
+                  m.name,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 subtitle: Text(
                   '${m.phone} · ${m.specialty}',
                   style: const TextStyle(
@@ -2344,13 +2418,16 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
             label: const Text(
               'TAMBAH MEKANIK BARU',
               style: TextStyle(
-                  fontFamily: 'monospace', fontWeight: FontWeight.bold),
+                fontFamily: 'monospace',
+                fontWeight: FontWeight.bold,
+              ),
             ),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.carbon,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
           ),
         ),
@@ -2365,10 +2442,11 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
           Text(
             label,
             style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 9.5,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textMuted),
+              fontFamily: 'monospace',
+              fontSize: 9.5,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textMuted,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
@@ -2398,8 +2476,9 @@ class _AdminTransactionsTab extends StatefulWidget {
 
 class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
   void _openAddTransactionModal() {
-    final activeMechanics =
-        widget.store.mechanics.where((m) => m.isActive).toList();
+    final activeMechanics = widget.store.mechanics
+        .where((m) => m.isActive)
+        .toList();
     String selectedMechanicId = activeMechanics.first.id;
     String selectedService = 'Ganti Oli & Servis CVT';
     final feeCtrl = TextEditingController();
@@ -2424,8 +2503,8 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
-            final parsedFee = int.tryParse(
-                    feeCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ??
+            final parsedFee =
+                int.tryParse(feeCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ??
                 0;
             final share80 = (parsedFee * 0.8).round();
             final share20 = parsedFee - share80;
@@ -2444,8 +2523,10 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                   children: [
                     const Text(
                       'Catat Jasa Sepeda Motor',
-                      style:
-                          TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     if (validationError != null) ...[
                       const SizedBox(height: 10),
@@ -2475,11 +2556,16 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                         filled: true,
                         fillColor: AppColors.surface,
                         border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10)),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                       items: activeMechanics
-                          .map((m) => DropdownMenuItem(
-                              value: m.id, child: Text('${m.name} (${m.id})')))
+                          .map(
+                            (m) => DropdownMenuItem(
+                              value: m.id,
+                              child: Text('${m.name} (${m.id})'),
+                            ),
+                          )
                           .toList(),
                       onChanged: (v) {
                         if (v != null) {
@@ -2495,11 +2581,13 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                         filled: true,
                         fillColor: AppColors.surface,
                         border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10)),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                       items: serviceTypes
                           .map(
-                              (s) => DropdownMenuItem(value: s, child: Text(s)))
+                            (s) => DropdownMenuItem(value: s, child: Text(s)),
+                          )
                           .toList(),
                       onChanged: (v) {
                         if (v != null) setModalState(() => selectedService = v);
@@ -2516,7 +2604,8 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                         filled: true,
                         fillColor: AppColors.surface,
                         border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10)),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -2528,7 +2617,8 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                         filled: true,
                         fillColor: AppColors.surface,
                         border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10)),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -2561,7 +2651,8 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                               Text(
                                 'Mekanik 80%: ${formatRupiah(share80)}',
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.w800),
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                               Text(
                                 'Bengkel 20%: ${formatRupiah(share20)}',
@@ -2586,8 +2677,7 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                           // Validasi sesuai BPMN: tolak jika data belum lengkap
                           if (parsedFee <= 0 || motorCtrl.text.trim().isEmpty) {
                             setModalState(() {
-                              validationError =
-                                  'Data belum lengkap! Isi biaya jasa (> 0) dan tipe sepeda motor.';
+                              validationError = 'Data belum lengkap! Isi biaya jasa (> 0) dan tipe sepeda motor.';
                             });
                             return;
                           }
@@ -2605,13 +2695,15 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                           foregroundColor: AppColors.carbon,
                           elevation: 0,
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                         child: const Text(
                           'SIMPAN TRANSAKSI JASA →',
                           style: TextStyle(
-                              fontFamily: 'monospace',
-                              fontWeight: FontWeight.bold),
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
@@ -2717,7 +2809,7 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                   final t = trxList[index];
                   final mekName =
                       widget.store.findMechanicById(t.mechanicId)?.name ??
-                          t.mechanicId;
+                      t.mechanicId;
                   return Padding(
                     padding: const EdgeInsets.all(14),
                     child: Row(
@@ -2751,15 +2843,19 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(mekName,
-                                  style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700)),
+                              Text(
+                                mekName,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                               Text(
                                 '${t.motorcycleInfo} · ${t.serviceType}',
                                 style: const TextStyle(
-                                    fontSize: 11.5,
-                                    color: AppColors.textSecondary),
+                                  fontSize: 11.5,
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
                               const SizedBox(height: 2),
                               Text(
@@ -2903,8 +2999,10 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
                     ),
                   ),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.carbon,
                       borderRadius: BorderRadius.circular(6),
@@ -2986,15 +3084,20 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
                     }
                   });
                 },
-                title: Text(m.name,
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w700)),
+                title: Text(
+                  m.name,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 subtitle: Text(
                   'Jasa ${formatRupiah(fee)} · Bengkel ${formatRupiah(share20)}',
                   style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 10,
-                      color: AppColors.textMuted),
+                    fontFamily: 'monospace',
+                    fontSize: 10,
+                    color: AppColors.textMuted,
+                  ),
                 ),
                 secondary: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -3003,7 +3106,9 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
                     Text(
                       formatRupiah(share80),
                       style: const TextStyle(
-                          fontSize: 14.5, fontWeight: FontWeight.w800),
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const Text(
                       '80%',
@@ -3054,7 +3159,8 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
               foregroundColor: AppColors.carbon,
               elevation: 0,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             child: const Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -3062,7 +3168,9 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
                 Text(
                   'HITUNG & SIMPAN GAJI MINGGUAN',
                   style: TextStyle(
-                      fontFamily: 'monospace', fontWeight: FontWeight.bold),
+                    fontFamily: 'monospace',
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 Icon(Icons.arrow_forward_rounded, size: 20),
               ],
@@ -3140,8 +3248,10 @@ class _OwnerShellState extends State<OwnerShell> {
             backgroundColor: AppColors.surface,
             selectedItemColor: AppColors.orange,
             unselectedItemColor: AppColors.textMuted,
-            selectedLabelStyle:
-                const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+            selectedLabelStyle: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
             items: const [
               BottomNavigationBarItem(
                 icon: Icon(Icons.bar_chart_rounded),
@@ -3210,8 +3320,10 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
                 decoration: InputDecoration(
                   filled: true,
                   fillColor: AppColors.surfaceSoft,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
                     borderSide: const BorderSide(color: AppColors.border),
@@ -3279,15 +3391,20 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
                     color: AppColors.textMuted,
                   ),
                 ),
-                title: Text(m.name,
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w700)),
+                title: Text(
+                  m.name,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 subtitle: Text(
                   '${jobs.length} SERVIS MOTOR · JASA ${formatRupiah(fee)}',
                   style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 10,
-                      color: AppColors.textMuted),
+                    fontFamily: 'monospace',
+                    fontSize: 10,
+                    color: AppColors.textMuted,
+                  ),
                 ),
                 trailing: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -3296,7 +3413,9 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
                     Text(
                       formatRupiah(share80),
                       style: const TextStyle(
-                          fontSize: 14.5, fontWeight: FontWeight.w800),
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const Text(
                       '80%',
@@ -3368,14 +3487,16 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
                         foregroundColor: AppColors.carbon,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
                       child: const Text(
                         'SIMPAN PDF',
                         style: TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold),
+                          fontFamily: 'monospace',
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
@@ -3387,14 +3508,16 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
                         foregroundColor: Colors.white,
                         side: const BorderSide(color: AppColors.textSecondary),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
                       child: const Text(
                         'CETAK PRINTER',
                         style: TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold),
+                          fontFamily: 'monospace',
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
@@ -3532,8 +3655,9 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
                                 Text(
                                   'GAJIIN · BENGKEL GUDANG MOTOR',
                                   style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
                                 Text(
                                   'CABANG UTAMA · JL. PROF. DR. HAMKA, PADANG',
@@ -3567,14 +3691,18 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Expanded(
-                                child: Text(m.name,
-                                    style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600)),
+                                child: Text(
+                                  m.name,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ),
                               Text(
                                 formatRupiah(
-                                    widget.store.totalFeeByMechanic(m.id)),
+                                  widget.store.totalFeeByMechanic(m.id),
+                                ),
                                 style: const TextStyle(
                                   fontFamily: 'monospace',
                                   fontSize: 11,
@@ -3584,8 +3712,9 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
                               const SizedBox(width: 14),
                               Text(
                                 formatRupiah(
-                                    (widget.store.totalFeeByMechanic(m.id) * 0.8)
-                                        .round()),
+                                  (widget.store.totalFeeByMechanic(m.id) * 0.8)
+                                      .round(),
+                                ),
                                 style: const TextStyle(
                                   fontFamily: 'monospace',
                                   fontSize: 11,
@@ -3619,7 +3748,8 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
                                 ),
                                 Text(
                                   formatRupiah(
-                                      widget.store.totalAllMechanicShare),
+                                    widget.store.totalAllMechanicShare,
+                                  ),
                                   style: const TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w900,
@@ -3704,7 +3834,8 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
                       foregroundColor: AppColors.carbon,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     child: Text(
                       _isPdf
@@ -3747,13 +3878,18 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title,
-                style:
-                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+            Text(
+              title,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
             const SizedBox(height: 4),
-            Text(subtitle,
-                style: const TextStyle(
-                    fontSize: 11, color: AppColors.textSecondary)),
+            Text(
+              subtitle,
+              style: const TextStyle(
+                fontSize: 11,
+                color: AppColors.textSecondary,
+              ),
+            ),
             const SizedBox(height: 8),
             Text(
               selected ? '✓ DIPILIH' : 'PILIH',
@@ -3822,18 +3958,25 @@ class _OwnerReadOnlyMechanicsTab extends StatelessWidget {
                   child: Text(
                     m.initials,
                     style: const TextStyle(
-                        fontFamily: 'monospace', fontWeight: FontWeight.bold),
+                      fontFamily: 'monospace',
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-                title: Text(m.name,
-                    style: const TextStyle(
-                        fontSize: 13.5, fontWeight: FontWeight.w700)),
+                title: Text(
+                  m.name,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 subtitle: Text(
                   '${m.phone} · ${m.specialty}',
                   style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 10,
-                      color: AppColors.textMuted),
+                    fontFamily: 'monospace',
+                    fontSize: 10,
+                    color: AppColors.textMuted,
+                  ),
                 ),
                 trailing: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -3909,8 +4052,10 @@ class _OwnerReadOnlyTransactionsTab extends StatelessWidget {
               final mekName =
                   store.findMechanicById(t.mechanicId)?.name ?? t.mechanicId;
               return Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 child: Row(
                   children: [
                     SizedBox(
@@ -3932,12 +4077,16 @@ class _OwnerReadOnlyTransactionsTab extends StatelessWidget {
                           Text(
                             '${t.motorcycleInfo.split('·').first.trim()} · $mekName',
                             style: const TextStyle(
-                                fontSize: 12.5, fontWeight: FontWeight.w700),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                           Text(
                             '${t.serviceType} · 80% ${formatRupiah(t.mechanicShare)}',
                             style: const TextStyle(
-                                fontSize: 11, color: AppColors.textSecondary),
+                              fontSize: 11,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                         ],
                       ),
@@ -3945,7 +4094,9 @@ class _OwnerReadOnlyTransactionsTab extends StatelessWidget {
                     Text(
                       formatRupiah(t.fee),
                       style: const TextStyle(
-                          fontSize: 13.5, fontWeight: FontWeight.w800),
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ],
                 ),
