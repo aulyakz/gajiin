@@ -9,25 +9,25 @@ void main() {
 // ============================================================================
 
 class AppColors {
-  static const warmPaper = Color(0xFFF3EFE6);
+  static const warmPaper = Color(0xFFF8F9FA);
   static const surface = Color(0xFFFFFFFF);
-  static const surfaceSoft = Color(0xFFF7F2E8);
-  static const border = Color(0xFFDCD5C6);
-  static const divider = Color(0xFFE4DDCF);
+  static const surfaceSoft = Color(0xFFF3F4F6);
+  static const border = Color(0xFFE5E7EB);
+  static const divider = Color(0xFFE5E7EB);
 
-  static const carbon = Color(0xFF141311);
-  static const carbonTop = Color(0xFF1D1B18);
-  static const carbonBottom = Color(0xFF11100E);
+  static const carbon = Color(0xFF111827);
+  static const carbonTop = Color(0xFF1F2937);
+  static const carbonBottom = Color(0xFF111827);
 
   static const orange = Color(0xFFF05A19);
-  static const orangeDark = Color(0xFFC83E0A);
-  static const orangeSoft = Color(0xFFFBE3D6);
-  static const orangeText = Color(0xFFB83B08);
-  static const orangeDeep = Color(0xFF6B3416);
+  static const orangeDark = Color(0xFFD94A0E);
+  static const orangeSoft = Color(0xFFFFF2EC);
+  static const orangeText = Color(0xFFD94A0E);
+  static const orangeDeep = Color(0xFF9A3412);
 
-  static const textPrimary = Color(0xFF141311);
-  static const textSecondary = Color(0xFF5C554A);
-  static const textMuted = Color(0xFF6E6659);
+  static const textPrimary = Color(0xFF111827);
+  static const textSecondary = Color(0xFF4B5563);
+  static const textMuted = Color(0xFF9CA3AF);
 }
 
 // ============================================================================
@@ -542,7 +542,7 @@ class _GajiinAppState extends State<GajiinApp> {
 
 class GajiinLogoMark extends StatelessWidget {
   final double size;
-  const GajiinLogoMark({super.key, this.size = 44});
+  const GajiinLogoMark({super.key, this.size = 48});
 
   @override
   Widget build(BuildContext context) {
@@ -550,19 +550,20 @@ class GajiinLogoMark extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * 0.25),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.orange, AppColors.orangeDark],
-        ),
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Icon(Icons.settings, color: AppColors.carbon, size: size * 0.72),
-          Icon(Icons.bolt, color: Colors.white, size: size * 0.38),
+        color: AppColors.orange,
+        borderRadius: BorderRadius.circular(size * 0.28),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x40F05A19),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
         ],
+      ),
+      child: Icon(
+        Icons.build_rounded,
+        color: Colors.white,
+        size: size * 0.52,
       ),
     );
   }
@@ -807,6 +808,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _userController = TextEditingController();
   final TextEditingController _passController = TextEditingController();
   bool _rememberMe = true;
+  bool _obscurePassword = true;
   String? _errorMessage;
 
   @override
@@ -843,208 +845,210 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.carbon,
+      backgroundColor: AppColors.warmPaper,
       body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            // Bagian Hero Gelap + Logo Gajiin
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 22),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      GajiinLogoMark(size: 46),
-                      SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'GAJIIN',
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w900,
-                              color: Colors.white,
-                              letterSpacing: 1,
-                            ),
-                          ),
-                          Text(
-                            'BENGKEL GUDANG MOTOR · PADANG',
-                            style: TextStyle(
-                              fontFamily: 'monospace',
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.orange,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  const Text(
-                    'Bagi Hasil Mekanik',
-                    style: TextStyle(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                      height: 1.15,
-                    ),
-                  ),
-                  const Text(
-                    '80% : 20% Otomatis.',
-                    style: TextStyle(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.orange,
-                      height: 1.15,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Pencatatan servis sepeda motor, slip gaji digital mingguan, dan laporan bengkel secara transparan.',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: Color(0xFFA39B8B),
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF24221E),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFF3C3832)),
-                    ),
-                    child: const Text(
-                      '7 MEKANIK · SEPEDA MOTOR · MINGGUAN',
-                      style: TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Bagian Sheet Form Login Warm Paper
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: const BoxDecoration(
-                  color: AppColors.warmPaper,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-                  border: Border(
-                    top: BorderSide(color: AppColors.orange, width: 4),
-                  ),
-                ),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Header Logo & Branding
+                Center(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      const GajiinLogoMark(size: 56),
+                      const SizedBox(height: 14),
                       const Text(
-                        'MASUK AKUN GAJIIN',
+                        'GAJIIN',
                         style: TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.orangeText,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                          letterSpacing: 1.2,
                         ),
                       ),
                       const SizedBox(height: 4),
                       const Text(
-                        'Selamat datang kembali.',
+                        'Bengkel Gudang Motor · Padang',
                         style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        'Masuk dengan username & password akun Gajiin Anda.',
-                        style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
                           color: AppColors.textSecondary,
                         ),
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 32),
 
+                // Card Form Container
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.border),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0x08000000),
+                        blurRadius: 16,
+                        offset: Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Selamat Datang',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Masukkan akun Anda untuk melanjutkan',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
                       if (_errorMessage != null) ...[
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 16),
                         Container(
                           width: double.infinity,
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
                           decoration: BoxDecoration(
                             color: AppColors.orangeSoft,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: AppColors.orange),
-                          ),
-                          child: Text(
-                            _errorMessage!,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.orangeDeep,
+                            border: Border.all(
+                              color: Color(0x4DF05A19),
                             ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.error_outline_rounded,
+                                size: 18,
+                                color: AppColors.orangeText,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  _errorMessage!,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.orangeText,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
+                      const SizedBox(height: 20),
 
-                      const SizedBox(height: 18),
-                      _buildInputLabel('USERNAME'),
-                      const SizedBox(height: 6),
+                      // Input Username
+                      _buildInputLabel('Username'),
+                      const SizedBox(height: 8),
                       TextField(
                         controller: _userController,
-                        decoration: _inputDecoration('Masukkan username'),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: AppColors.textPrimary,
+                        ),
+                        decoration: _inputDecoration(
+                          hint: 'Masukkan username Anda',
+                          prefixIcon: Icons.person_outline_rounded,
+                        ),
                       ),
-                      const SizedBox(height: 14),
-                      _buildInputLabel('PASSWORD'),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 16),
+
+                      // Input Password
+                      _buildInputLabel('Password'),
+                      const SizedBox(height: 8),
                       TextField(
                         controller: _passController,
-                        obscureText: true,
-                        decoration: _inputDecoration('Masukkan password'),
+                        obscureText: _obscurePassword,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: AppColors.textPrimary,
+                        ),
+                        decoration: _inputDecoration(
+                          hint: 'Masukkan password Anda',
+                          prefixIcon: Icons.lock_outline_rounded,
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscurePassword
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              color: AppColors.textMuted,
+                              size: 20,
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                _obscurePassword = !_obscurePassword;
+                              });
+                            },
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 14),
+
+                      // Remember Me & Forgot Password
                       Row(
                         children: [
-                          Checkbox(
-                            value: _rememberMe,
-                            activeColor: AppColors.carbon,
-                            onChanged: (v) =>
-                                setState(() => _rememberMe = v ?? true),
+                          SizedBox(
+                            height: 24,
+                            width: 24,
+                            child: Checkbox(
+                              value: _rememberMe,
+                              activeColor: AppColors.orange,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              onChanged: (v) =>
+                                  setState(() => _rememberMe = v ?? true),
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           const Text(
                             'Ingat saya',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               color: AppColors.textSecondary,
                             ),
                           ),
                           const Spacer(),
-                          const Text(
-                            'Lupa password?',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
+                          TextButton(
+                            onPressed: () {},
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Lupa password?',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.orangeText,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 24),
 
-                      // Tombol Utama Masuk
+                      // Tombol Masuk
                       SizedBox(
                         width: double.infinity,
                         height: 50,
@@ -1052,73 +1056,79 @@ class _LoginScreenState extends State<LoginScreen> {
                           onPressed: _submitLogin,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.orange,
-                            foregroundColor: AppColors.carbon,
+                            foregroundColor: Colors.white,
                             elevation: 0,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'Masuk ke Aplikasi',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              Icon(Icons.arrow_forward_rounded, size: 20),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      const Center(
-                        child: Text(
-                          'Belum punya akun? Hubungi Admin Bengkel Gudang Motor.',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: AppColors.textMuted,
+                          child: const Text(
+                            'Masuk',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.3,
+                            ),
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
+                const SizedBox(height: 28),
+
+                // Footer Text
+                const Center(
+                  child: Text(
+                    'Bengkel Gudang Motor Padang · Sistem Penggajian',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildInputLabel(String text) {
+  Widget _buildInputLabel(String label) {
     return Text(
-      text,
+      label,
       style: const TextStyle(
-        fontFamily: 'monospace',
-        fontSize: 10,
-        fontWeight: FontWeight.bold,
-        color: AppColors.textMuted,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textPrimary,
       ),
     );
   }
 
-  InputDecoration _inputDecoration(String hint) {
+  InputDecoration _inputDecoration({
+    required String hint,
+    required IconData prefixIcon,
+    Widget? suffixIcon,
+  }) {
     return InputDecoration(
       hintText: hint,
+      hintStyle: const TextStyle(
+        fontSize: 14,
+        color: AppColors.textMuted,
+      ),
+      prefixIcon: Icon(prefixIcon, color: AppColors.textMuted, size: 20),
+      suffixIcon: suffixIcon,
       filled: true,
-      fillColor: AppColors.surface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      fillColor: AppColors.warmPaper,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: AppColors.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.carbon, width: 1.5),
+        borderSide: const BorderSide(color: AppColors.orange, width: 1.5),
       ),
     );
   }
@@ -1170,6 +1180,7 @@ class _MekanikShellState extends State<MekanikShell> {
                         mechanic: mechanic,
                         currentJobs: myJobs,
                         previousArchives: widget.store.previousArchives,
+                        isPayrollSaved: widget.store.isPayrollSaved,
                         onOpenHistory: () => setState(() => _tabIndex = 1),
                       )
                     : _MekanikHistoryTab(mechanic: mechanic, jobs: myJobs),
@@ -1208,12 +1219,14 @@ class _MekanikSlipArchiveTab extends StatelessWidget {
   final Mechanic mechanic;
   final List<ServiceTransaction> currentJobs;
   final List<WeeklyArchive> previousArchives;
+  final bool isPayrollSaved;
   final VoidCallback onOpenHistory;
 
   const _MekanikSlipArchiveTab({
     required this.mechanic,
     required this.currentJobs,
     required this.previousArchives,
+    required this.isPayrollSaved,
     required this.onOpenHistory,
   });
 
@@ -1225,6 +1238,7 @@ class _MekanikSlipArchiveTab extends StatelessWidget {
       payDate: '13 Desember 2026',
       serviceCount: currentJobs.length,
       totalFee: currentFee,
+      isPaid: isPayrollSaved,
     );
     final monthlyTotal =
         currentWeek.mechanicShare + previousArchives.first.mechanicShare;
@@ -1350,14 +1364,18 @@ class _MekanikSlipArchiveTab extends StatelessWidget {
                 children: [
                   Text(
                     isLatest
-                        ? '● TERBARU · LUNAS'
+                        ? (archive.isPaid
+                            ? '● TERBARU · LUNAS'
+                            : '● TERBARU · PROSES')
                         : 'LUNAS · ${archive.payDate.toUpperCase()}',
                     style: TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                       color: isLatest
-                          ? AppColors.orangeText
+                          ? (archive.isPaid
+                              ? AppColors.orangeText
+                              : AppColors.textMuted)
                           : AppColors.textMuted,
                     ),
                   ),
@@ -1640,20 +1658,26 @@ class _MekanikSlipDetailPage extends StatelessWidget {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: archive.isPaid
+                                    ? AppColors.orangeSoft
+                                    : AppColors.surfaceSoft,
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(
-                                  color: AppColors.orange,
+                                  color: archive.isPaid
+                                      ? AppColors.orange
+                                      : AppColors.border,
                                   width: 1.5,
                                 ),
                               ),
-                              child: const Text(
-                                'LUNAS',
+                              child: Text(
+                                archive.isPaid ? 'LUNAS' : 'BELUM DIBAYAR',
                                 style: TextStyle(
                                   fontFamily: 'monospace',
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
-                                  color: AppColors.orangeText,
+                                  color: archive.isPaid
+                                      ? AppColors.orangeText
+                                      : AppColors.textMuted,
                                 ),
                               ),
                             ),
