@@ -1,3 +1,4 @@
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -508,6 +509,7 @@ class _GajiinAppState extends State<GajiinApp> {
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: AppColors.warmPaper,
+        fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
         colorScheme: ColorScheme.fromSeed(
           seedColor: AppColors.orange,
           surface: AppColors.surface,
@@ -1215,7 +1217,7 @@ class _MekanikShellState extends State<MekanikShell> {
   }
 }
 
-class _MekanikSlipArchiveTab extends StatelessWidget {
+class _MekanikSlipArchiveTab extends StatefulWidget {
   final Mechanic mechanic;
   final List<ServiceTransaction> currentJobs;
   final List<WeeklyArchive> previousArchives;
@@ -1231,17 +1233,40 @@ class _MekanikSlipArchiveTab extends StatelessWidget {
   });
 
   @override
+  State<_MekanikSlipArchiveTab> createState() => _MekanikSlipArchiveTabState();
+}
+
+class _MekanikSlipArchiveTabState extends State<_MekanikSlipArchiveTab> {
+  late String _selectedPeriod;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedPeriod = GajiinStore.currentPeriod;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final currentFee = currentJobs.fold(0, (sum, item) => sum + item.fee);
+    final currentFee = widget.currentJobs.fold(0, (sum, item) => sum + item.fee);
     final currentWeek = WeeklyArchive(
       period: GajiinStore.currentPeriod,
       payDate: '13 Desember 2026',
-      serviceCount: currentJobs.length,
+      serviceCount: widget.currentJobs.length,
       totalFee: currentFee,
-      isPaid: isPayrollSaved,
+      isPaid: widget.isPayrollSaved,
     );
     final monthlyTotal =
-        currentWeek.mechanicShare + previousArchives.first.mechanicShare;
+        currentWeek.mechanicShare + widget.previousArchives.first.mechanicShare;
+
+    final allPeriods = [
+      currentWeek,
+      ...widget.previousArchives,
+    ];
+
+    final selectedArchive = allPeriods.firstWhere(
+      (a) => a.period == _selectedPeriod,
+      orElse: () => currentWeek,
+    );
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -1259,7 +1284,7 @@ class _MekanikSlipArchiveTab extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${mechanic.name.toUpperCase()} (${mechanic.id}) · DESEMBER 2026',
+                '${widget.mechanic.name.toUpperCase()} (${widget.mechanic.id}) · DESEMBER 2026',
                 style: const TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 10,
@@ -1278,7 +1303,7 @@ class _MekanikSlipArchiveTab extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'PENDAPATAN 80% BULAN INI · ${currentJobs.length + previousArchives.first.serviceCount} SERVIS MOTOR',
+                'PENDAPATAN 80% BULAN INI · ${widget.currentJobs.length + widget.previousArchives.first.serviceCount} SERVIS MOTOR',
                 style: const TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 10,
@@ -1289,23 +1314,62 @@ class _MekanikSlipArchiveTab extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 20),
-        const Text(
-          'PILIH PERIODE MINGGUAN (AKUN SENDIRI)',
-          style: TextStyle(
-            fontFamily: 'monospace',
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-            color: AppColors.textMuted,
+        const SizedBox(height: 18),
+
+        // Combobox Pemilihan Periode Mingguan
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'PILIH PERIODE MINGGUAN',
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedPeriod,
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: AppColors.surfaceSoft,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                ),
+                items: allPeriods
+                    .map((a) => DropdownMenuItem(value: a.period, child: Text(a.period)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _selectedPeriod = v);
+                },
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 10),
-        _buildPeriodCard(context, currentWeek, isLatest: true),
-        const SizedBox(height: 12),
-        for (final archive in previousArchives) ...[
-          _buildPeriodCard(context, archive, isLatest: false),
-          const SizedBox(height: 12),
-        ],
+        const SizedBox(height: 14),
+
+        _buildPeriodCard(
+          context,
+          selectedArchive,
+          isLatest: selectedArchive.period == GajiinStore.currentPeriod,
+        ),
+        const SizedBox(height: 14),
+
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -1313,7 +1377,7 @@ class _MekanikSlipArchiveTab extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
-            'Privasi Akun: Sistem otomatis hanya menampilkan slip gaji milik ${mechanic.name} tanpa akses menu Admin/Owner.',
+            'Privasi Akun: Sistem otomatis hanya menampilkan slip gaji milik ${widget.mechanic.name} tanpa akses menu Admin/Owner.',
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
@@ -1336,11 +1400,11 @@ class _MekanikSlipArchiveTab extends StatelessWidget {
         Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => _MekanikSlipDetailPage(
-              mechanic: mechanic,
+              mechanic: widget.mechanic,
               archive: archive,
               onOpenHistory: () {
                 Navigator.of(context).pop();
-                onOpenHistory();
+                widget.onOpenHistory();
               },
             ),
           ),
@@ -1550,7 +1614,7 @@ class _MekanikSlipDetailPage extends StatelessWidget {
                         ],
                       ),
                       const Divider(height: 22, color: AppColors.divider),
-                      _metaRow('BENGKEL', 'GUDANG MOTOR (CABANG UTAMA)'),
+                      _metaRow('BENGKEL', 'GUDANG MOTOR PADANG'),
                       const SizedBox(height: 6),
                       _metaRow('PERIODE', archive.period),
                       const SizedBox(height: 6),
@@ -2289,7 +2353,7 @@ class _AdminMechanicsTabState extends State<_AdminMechanicsTab> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             const Text(
-              'DAFTAR MEKANIK CABANG UTAMA',
+              'DAFTAR MEKANIK BENGKEL',
               style: TextStyle(
                 fontFamily: 'monospace',
                 fontSize: 10.5,
@@ -2898,6 +2962,13 @@ class _AdminPayrollTab extends StatefulWidget {
 
 class _AdminPayrollTabState extends State<_AdminPayrollTab> {
   final Set<String> _selectedIds = {'MKN-001', 'MKN-002', 'MKN-003'};
+  late String _selectedPeriod;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedPeriod = widget.store.periods.first;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2919,19 +2990,19 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
       padding: const EdgeInsets.all(20),
       children: [
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppColors.border),
           ),
-          child: const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
+                  const Text(
                     'PERIODE MINGGUAN',
                     style: TextStyle(
                       fontFamily: 'monospace',
@@ -2940,20 +3011,48 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
                       color: AppColors.textMuted,
                     ),
                   ),
-                  Text(
-                    GajiinStore.currentPeriod,
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.orangeSoft,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text(
+                      'BENGKEL GUDANG MOTOR',
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.orangeText,
+                      ),
+                    ),
                   ),
                 ],
               ),
-              Text(
-                'CABANG UTAMA',
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.orangeText,
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedPeriod,
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: AppColors.surfaceSoft,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
                 ),
+                items: widget.store.periods
+                    .map((p) => DropdownMenuItem(value: p, child: Text(p)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _selectedPeriod = v);
+                },
               ),
             ],
           ),
@@ -3290,7 +3389,7 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'PERIODE MINGGUAN (CABANG UTAMA)',
+                'PERIODE MINGGUAN',
                 style: TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 9.5,
@@ -3644,7 +3743,7 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
                                   ),
                                 ),
                                 Text(
-                                  'CABANG UTAMA · JL. PROF. DR. HAMKA, PADANG',
+                                  'PADANG · JL. PROF. DR. HAMKA',
                                   style: TextStyle(
                                     fontFamily: 'monospace',
                                     fontSize: 8.5,
@@ -3905,7 +4004,7 @@ class _OwnerReadOnlyMechanicsTab extends StatelessWidget {
         const _ReadOnlyBanner(),
         const SizedBox(height: 16),
         Text(
-          'DAFTAR MEKANIK CABANG UTAMA (${mechanics.length} ORANG)',
+          'DAFTAR MEKANIK BENGKEL (${mechanics.length} ORANG)',
           style: const TextStyle(
             fontFamily: 'monospace',
             fontSize: 10.5,
