@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "365668643377",
+    "project_id": "gajiin221226",
+    "storage_bucket": "gajiin221226.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:365668643377:android:b400b4bde3fe4c24d41b10",
+        "android_client_info": {
+          "package_name": "com.example.gajiin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDuqLie9npmtzTW6DIJFFXf1dfBdE6z7go"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

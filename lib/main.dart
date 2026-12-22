@@ -1,7 +1,19 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
-void main() {
+import 'firebase_options.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  } catch (e) {
+    debugPrint('Firebase initialization note: $e');
+  }
   runApp(const GajiinApp());
 }
 
@@ -177,6 +189,47 @@ class WeeklyArchive {
 
 class GajiinStore extends ChangeNotifier {
   static const currentPeriod = '7 – 13 Desember 2026';
+
+  GajiinStore() {
+    _initFirestoreSync();
+  }
+
+  void _initFirestoreSync() {
+    try {
+      FirebaseFirestore.instance
+          .collection('transactions')
+          .snapshots()
+          .listen((snapshot) {
+        if (snapshot.docs.isNotEmpty) {
+          final loaded = <ServiceTransaction>[];
+          for (final doc in snapshot.docs) {
+            final data = doc.data();
+            loaded.add(
+              ServiceTransaction(
+                id: doc.id,
+                dateLabel: data['dateLabel'] ?? 'DES',
+                timeLabel: data['timeLabel'] ?? '00:00',
+                period: data['period'] ?? currentPeriod,
+                mechanicId: data['mechanicId'] ?? 'MKN-001',
+                motorcycleInfo: data['motorcycleInfo'] ?? '',
+                serviceType: data['serviceType'] ?? '',
+                fee: (data['fee'] as num?)?.toInt() ?? 0,
+              ),
+            );
+          }
+          if (loaded.isNotEmpty) {
+            _transactions.clear();
+            _transactions.addAll(loaded);
+            notifyListeners();
+          }
+        }
+      }, onError: (e) {
+        debugPrint('Firestore sync note: $e');
+      });
+    } catch (e) {
+      debugPrint('Firestore listener note: $e');
+    }
+  }
 
   final List<String> periods = const [
     '7 – 13 Desember 2026',
@@ -388,10 +441,10 @@ class GajiinStore extends ChangeNotifier {
 
   int totalFeeByMechanic(String mechanicId) {
     return transactionsByMechanic(mechanicId)
-        .fold(0, (sum, item) => sum + item.fee);
+        .fold(0, (total, item) => total + item.fee);
   }
 
-  int get totalAllFees => _transactions.fold(0, (sum, t) => sum + t.fee);
+  int get totalAllFees => _transactions.fold(0, (total, t) => total + t.fee);
   int get totalAllMechanicShare => (totalAllFees * 0.8).round();
   int get totalAllWorkshopShare => totalAllFees - totalAllMechanicShare;
 
@@ -455,6 +508,21 @@ class GajiinStore extends ChangeNotifier {
     );
     _isPayrollSaved = false;
     notifyListeners();
+
+    try {
+      FirebaseFirestore.instance.collection('transactions').add({
+        'dateLabel': dateLabel,
+        'timeLabel': 'Baru saja',
+        'period': currentPeriod,
+        'mechanicId': mechanicId,
+        'motorcycleInfo': motorcycleInfo,
+        'serviceType': serviceType,
+        'fee': fee,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      debugPrint('Firestore write note: $e');
+    }
   }
 
   void markPayrollSaved() {
@@ -1247,7 +1315,7 @@ class _MekanikSlipArchiveTabState extends State<_MekanikSlipArchiveTab> {
 
   @override
   Widget build(BuildContext context) {
-    final currentFee = widget.currentJobs.fold(0, (sum, item) => sum + item.fee);
+    final currentFee = widget.currentJobs.fold(0, (total, item) => total + item.fee);
     final currentWeek = WeeklyArchive(
       period: GajiinStore.currentPeriod,
       payDate: '13 Desember 2026',
@@ -1906,7 +1974,7 @@ class _MekanikHistoryTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final totalFee = jobs.fold(0, (sum, item) => sum + item.fee);
+    final totalFee = jobs.fold(0, (total, item) => total + item.fee);
     final totalShare = (totalFee * 0.8).round();
 
     return ListView(
