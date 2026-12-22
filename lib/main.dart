@@ -222,12 +222,38 @@ class GajiinStore extends ChangeNotifier {
             _transactions.addAll(loaded);
             notifyListeners();
           }
+        } else {
+          // Jika database Firestore di cloud masih kosong, otomatis push seluruh data awal!
+          _seedInitialDataToFirestore();
         }
       }, onError: (e) {
         debugPrint('Firestore sync note: $e');
       });
     } catch (e) {
       debugPrint('Firestore listener note: $e');
+    }
+  }
+
+  void _seedInitialDataToFirestore() {
+    try {
+      final batch = FirebaseFirestore.instance.batch();
+      final collection = FirebaseFirestore.instance.collection('transactions');
+      for (final trx in _transactions) {
+        final docRef = collection.doc();
+        batch.set(docRef, {
+          'dateLabel': trx.dateLabel,
+          'timeLabel': trx.timeLabel,
+          'period': trx.period,
+          'mechanicId': trx.mechanicId,
+          'motorcycleInfo': trx.motorcycleInfo,
+          'serviceType': trx.serviceType,
+          'fee': trx.fee,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+      batch.commit();
+    } catch (e) {
+      debugPrint('Auto-seed note: $e');
     }
   }
 
