@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'firebase_options.dart';
+import 'owner_report_pdf_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -138,10 +142,102 @@ class Mechanic {
   }
 }
 
+// ============================================================================
+// HELPER TANGGAL & PERIODE MINGGUAN (Senin – Minggu)
+// ============================================================================
+
+const List<String> kMonthNamesId = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+const List<String> kMonthShortId = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+String _twoDigits(int value) => value.toString().padLeft(2, '0');
+
+/// Satu periode gaji mingguan bengkel (tanggal awal s.d. tanggal akhir).
+class PayPeriod {
+  /// Tanggal awal periode (tanpa jam).
+  final DateTime start;
+
+  /// Tanggal akhir periode sekaligus tanggal gajian (tanpa jam).
+  final DateTime end;
+
+  PayPeriod({required DateTime start, required DateTime end})
+    : start = DateTime(start.year, start.month, start.day),
+      end = DateTime(end.year, end.month, end.day);
+
+  DateTime get _endExclusive => DateTime(end.year, end.month, end.day + 1);
+
+  bool contains(DateTime moment) =>
+      !moment.isBefore(start) && moment.isBefore(_endExclusive);
+
+  /// Contoh: "13 – 19 Desember 2026" atau "30 Nov – 6 Desember 2026".
+  String get label {
+    final e = end;
+    final endText = '${e.day} ${kMonthNamesId[e.month - 1]} ${e.year}';
+    if (start.year != e.year) {
+      return '${start.day} ${kMonthShortId[start.month - 1]} ${start.year} – $endText';
+    }
+    if (start.month != e.month) {
+      return '${start.day} ${kMonthShortId[start.month - 1]} – $endText';
+    }
+    return '${start.day} – $endText';
+  }
+
+  /// Contoh: "13–19 DES 2026" atau "30 NOV–6 DES 2026".
+  String get shortLabel {
+    final e = end;
+    final endText = '${e.day} ${kMonthShortId[e.month - 1]} ${e.year}';
+    final startText = start.month == e.month && start.year == e.year
+        ? '${start.day}'
+        : '${start.day} ${kMonthShortId[start.month - 1]}';
+    return '$startText–$endText'.toUpperCase();
+  }
+
+  /// Tanggal gajian (hari terakhir periode), contoh: "19 Desember 2026".
+  String get payDateLabel =>
+      '${end.day} ${kMonthNamesId[end.month - 1]} ${end.year}';
+
+  @override
+  bool operator ==(Object other) =>
+      other is PayPeriod && other.start == start && other.end == end;
+
+  @override
+  int get hashCode => Object.hash(start, end);
+}
+
 class ServiceTransaction {
+  /// Selama durasi ini setelah diinput, label waktu ditampilkan "Baru saja".
+  static const freshDuration = Duration(minutes: 1);
+
   final String id;
-  final String dateLabel;
-  final String timeLabel;
+
+  /// Waktu transaksi jasa dicatat (sumber tunggal label tanggal & jam).
+  final DateTime serviceAt;
   final String period;
   final String mechanicId;
   final String motorcycleInfo;
@@ -150,8 +246,7 @@ class ServiceTransaction {
 
   const ServiceTransaction({
     required this.id,
-    required this.dateLabel,
-    required this.timeLabel,
+    required this.serviceAt,
     required this.period,
     required this.mechanicId,
     required this.motorcycleInfo,
@@ -162,106 +257,233 @@ class ServiceTransaction {
   // Pembagian hasil otomatis sesuai kesepakatan Bengkel Gudang Motor
   int get mechanicShare => (fee * 0.8).round();
   int get workshopShare => fee - mechanicShare;
+
+  /// Contoh: "07 DES".
+  String get dateLabel =>
+      '${_twoDigits(serviceAt.day)} ${kMonthShortId[serviceAt.month - 1].toUpperCase()}';
+
+  /// Jam input sesuai data, contoh: "08.15".
+  String get clockLabel =>
+      '${_twoDigits(serviceAt.hour)}.${_twoDigits(serviceAt.minute)}';
+
+  /// Sisa waktu label "Baru saja", atau `null` bila sudah lewat 1 menit.
+  Duration? freshRemaining(DateTime now) {
+    final age = now.difference(serviceAt);
+    if (age.isNegative || age >= freshDuration) return null;
+    return freshDuration - age;
+  }
+
+  /// "Baru saja" selama < 1 menit sejak diinput, setelah itu jam input asli.
+  String timeLabelAt(DateTime now) =>
+      freshRemaining(now) != null ? 'Baru saja' : clockLabel;
+
+  Map<String, dynamic> toFirestore() => {
+    'id': id,
+    'serviceAt': Timestamp.fromDate(serviceAt),
+    'period': period,
+    'mechanicId': mechanicId,
+    'motorcycleInfo': motorcycleInfo,
+    'serviceType': serviceType,
+    'fee': fee,
+    // Label tetap disimpan agar mudah dibaca langsung di Firebase Console.
+    'dateLabel': dateLabel,
+    'timeLabel': clockLabel,
+    'createdAt': FieldValue.serverTimestamp(),
+  };
+
+  /// Mengembalikan `null` untuk dokumen seed versi lama (tanpa `serviceAt`)
+  /// karena sudah digantikan seed baru ber-ID tetap.
+  static ServiceTransaction? fromFirestore(
+    String docId,
+    Map<String, dynamic> data,
+  ) {
+    var serviceAt = _toDateTime(data['serviceAt']);
+    if (serviceAt == null) {
+      // Format lama: hanya input Admin (dateLabel 'HARI INI') yang dipertahankan.
+      if (data['dateLabel'] != 'HARI INI') return null;
+      serviceAt = _toDateTime(data['createdAt']) ?? DateTime.now();
+    }
+    final rawPeriod = data['period'] as String?;
+    return ServiceTransaction(
+      id: (data['id'] as String?) ?? docId,
+      serviceAt: serviceAt,
+      period: (rawPeriod != null && rawPeriod.isNotEmpty)
+          ? rawPeriod
+          : GajiinStore.resolvePeriodForDate(
+              serviceAt,
+              GajiinStore.seedPeriods,
+            ).label,
+      mechanicId: (data['mechanicId'] as String?) ?? 'MKN-001',
+      motorcycleInfo: (data['motorcycleInfo'] as String?) ?? '',
+      serviceType: (data['serviceType'] as String?) ?? '',
+      fee: (data['fee'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  static DateTime? _toDateTime(Object? value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return null;
+  }
 }
 
 class WeeklyArchive {
-  final String period;
-  final String payDate;
+  final PayPeriod payPeriod;
   final int serviceCount;
   final int totalFee;
   final bool isPaid;
 
   const WeeklyArchive({
-    required this.period,
-    required this.payDate,
+    required this.payPeriod,
     required this.serviceCount,
     required this.totalFee,
     this.isPaid = true,
   });
 
+  String get period => payPeriod.label;
+  String get payDate => payPeriod.payDateLabel;
   int get mechanicShare => (totalFee * 0.8).round();
   int get workshopShare => totalFee - mechanicShare;
 }
 
 // ============================================================================
-// STATE APLIKASI TERPUSAT (In-Memory untuk Demo & Prototype)
+// STATE APLIKASI TERPUSAT (In-Memory + Sinkronisasi Firestore)
 // ============================================================================
 
 class GajiinStore extends ChangeNotifier {
-  static const currentPeriod = '7 – 13 Desember 2026';
+  static const _collection = 'transactions';
+
+  /// Periode mingguan bawaan (seed), terbaru di urutan pertama.
+  static final PayPeriod _period13To19Dec = PayPeriod(
+    start: DateTime(2026, 12, 13),
+    end: DateTime(2026, 12, 19),
+  );
+  static final PayPeriod _period7To13Dec = PayPeriod(
+    start: DateTime(2026, 12, 7),
+    end: DateTime(2026, 12, 13),
+  );
+  static final PayPeriod _period30NovTo6Dec = PayPeriod(
+    start: DateTime(2026, 11, 30),
+    end: DateTime(2026, 12, 6),
+  );
+  static final PayPeriod _period23To29Nov = PayPeriod(
+    start: DateTime(2026, 11, 23),
+    end: DateTime(2026, 11, 29),
+  );
+
+  /// Daftar periode seed awal (terbaru di urutan pertama).
+  static final List<PayPeriod> seedPeriods = List.unmodifiable([
+    _period13To19Dec,
+    _period7To13Dec,
+    _period30NovTo6Dec,
+    _period23To29Nov,
+  ]);
+
+  /// Menghitung periode mingguan (7 hari) yang menaungi [moment].
+  /// Jika [moment] sudah berada dalam salah satu [existingPeriods], periode
+  /// tersebut dikembalikan. Jika telah melewati akhir periode sebelumnya (1 minggu),
+  /// dibentuk periode 7 hari baru yang berkesinambungan tanpa tumpang tindih.
+  static PayPeriod resolvePeriodForDate(
+    DateTime moment,
+    List<PayPeriod> existingPeriods,
+  ) {
+    final day = DateTime(moment.year, moment.month, moment.day);
+    for (final p in existingPeriods) {
+      if (p.contains(day)) return p;
+    }
+
+    final anchorAfterSeed = DateTime(
+      _period13To19Dec.end.year,
+      _period13To19Dec.end.month,
+      _period13To19Dec.end.day + 1,
+    );
+    if (!day.isBefore(anchorAfterSeed)) {
+      final dayOffset = DateTime.utc(day.year, day.month, day.day)
+          .difference(
+            DateTime.utc(
+              anchorAfterSeed.year,
+              anchorAfterSeed.month,
+              anchorAfterSeed.day,
+            ),
+          )
+          .inDays;
+      final weekOffset = dayOffset ~/ 7;
+      final start = DateTime(
+        anchorAfterSeed.year,
+        anchorAfterSeed.month,
+        anchorAfterSeed.day + weekOffset * 7,
+      );
+      return PayPeriod(
+        start: start,
+        end: DateTime(start.year, start.month, start.day + 6),
+      );
+    }
+
+    // Jika tanggal lebih awal dari periode seed paling lama, mundur per 7 hari.
+    final oldestStart = _period23To29Nov.start;
+    final daysBefore = DateTime.utc(
+      oldestStart.year,
+      oldestStart.month,
+      oldestStart.day,
+    ).difference(DateTime.utc(day.year, day.month, day.day)).inDays;
+    final weeksBack = ((daysBefore - 1) ~/ 7) + 1;
+    final start = DateTime(
+      oldestStart.year,
+      oldestStart.month,
+      oldestStart.day - weeksBack * 7,
+    );
+    return PayPeriod(
+      start: start,
+      end: DateTime(start.year, start.month, start.day + 6),
+    );
+  }
+
+  /// Daftar periode aktif (dinamis: dapat bertambah otomatis saat ada transaksi
+  /// pada minggu baru), selalu terurut dari periode terbaru ke terlama.
+  final List<PayPeriod> _payPeriods = List<PayPeriod>.from(seedPeriods);
+
+  List<PayPeriod> get payPeriods => List.unmodifiable(_payPeriods);
+
+  /// Periode paling terbaru yang sedang berjalan.
+  PayPeriod get currentPeriod => _payPeriods.first;
+
+  PayPeriod? periodByLabel(String label) {
+    for (final p in _payPeriods) {
+      if (p.label == label) return p;
+    }
+    return null;
+  }
+
+  int periodIndex(String label) {
+    final idx = _payPeriods.indexWhere((p) => p.label == label);
+    return idx == -1 ? _payPeriods.length : idx;
+  }
+
+  /// Memastikan periode yang menaungi [moment] tersedia di [_payPeriods].
+  /// Jika [moment] melewati periode sebelumnya, periode baru otomatis dibuat
+  /// dan disisipkan sesuai urutan kronologis (terbaru di atas).
+  PayPeriod _ensurePeriodForDate(DateTime moment) {
+    final resolved = resolvePeriodForDate(moment, _payPeriods);
+    if (!_payPeriods.contains(resolved)) {
+      _payPeriods.add(resolved);
+      _payPeriods.sort((a, b) => b.start.compareTo(a.start));
+    }
+    return resolved;
+  }
+
+  void _ensurePeriodForTransaction(ServiceTransaction trx) {
+    if (periodByLabel(trx.period) != null) return;
+    _ensurePeriodForDate(trx.serviceAt);
+  }
 
   GajiinStore() {
+    _transactions.addAll(_seedTransactions);
+    _sortTransactions();
     _initFirestoreSync();
   }
 
-  void _initFirestoreSync() {
-    try {
-      FirebaseFirestore.instance
-          .collection('transactions')
-          .snapshots()
-          .listen((snapshot) {
-        if (snapshot.docs.isNotEmpty) {
-          final loaded = <ServiceTransaction>[];
-          for (final doc in snapshot.docs) {
-            final data = doc.data();
-            loaded.add(
-              ServiceTransaction(
-                id: doc.id,
-                dateLabel: data['dateLabel'] ?? 'DES',
-                timeLabel: data['timeLabel'] ?? '00:00',
-                period: data['period'] ?? currentPeriod,
-                mechanicId: data['mechanicId'] ?? 'MKN-001',
-                motorcycleInfo: data['motorcycleInfo'] ?? '',
-                serviceType: data['serviceType'] ?? '',
-                fee: (data['fee'] as num?)?.toInt() ?? 0,
-              ),
-            );
-          }
-          if (loaded.isNotEmpty) {
-            _transactions.clear();
-            _transactions.addAll(loaded);
-            notifyListeners();
-          }
-        } else {
-          // Jika database Firestore di cloud masih kosong, otomatis push seluruh data awal!
-          _seedInitialDataToFirestore();
-        }
-      }, onError: (e) {
-        debugPrint('Firestore sync note: $e');
-      });
-    } catch (e) {
-      debugPrint('Firestore listener note: $e');
-    }
-  }
-
-  void _seedInitialDataToFirestore() {
-    try {
-      final batch = FirebaseFirestore.instance.batch();
-      final collection = FirebaseFirestore.instance.collection('transactions');
-      for (final trx in _transactions) {
-        final docRef = collection.doc();
-        batch.set(docRef, {
-          'dateLabel': trx.dateLabel,
-          'timeLabel': trx.timeLabel,
-          'period': trx.period,
-          'mechanicId': trx.mechanicId,
-          'motorcycleInfo': trx.motorcycleInfo,
-          'serviceType': trx.serviceType,
-          'fee': trx.fee,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
-      }
-      batch.commit();
-    } catch (e) {
-      debugPrint('Auto-seed note: $e');
-    }
-  }
-
-  final List<String> periods = const [
-    '7 – 13 Desember 2026',
-    '30 Nov – 6 Desember 2026',
-    '23 – 29 November 2026',
-  ];
+  /// Label periode untuk combobox (terbaru di urutan pertama).
+  List<String> get periods => _payPeriods.map((p) => p.label).toList();
 
   // 7 mekanik Cabang Utama Jl. Prof. Dr. Hamka, Padang
   final List<Mechanic> _mechanics = [
@@ -317,142 +539,103 @@ class GajiinStore extends ChangeNotifier {
     ),
   ];
 
-  // Transaksi jasa sepeda motor periode berjalan
-  final List<ServiceTransaction> _transactions = [
-    const ServiceTransaction(
-      id: 'TRX-108',
-      dateLabel: '07 DES',
-      timeLabel: '08.15',
-      period: currentPeriod,
-      mechanicId: 'MKN-001',
-      motorcycleInfo: 'Honda Vario 160 · BA 4521 QX',
-      serviceType: 'Ganti Oli & Servis CVT',
-      fee: 120000,
-    ),
-    const ServiceTransaction(
-      id: 'TRX-107',
-      dateLabel: '07 DES',
-      timeLabel: '09.30',
-      period: currentPeriod,
-      mechanicId: 'MKN-002',
-      motorcycleInfo: 'Yamaha NMAX 155 · BA 8812 RT',
-      serviceType: 'Tune Up & Servis Injeksi',
-      fee: 150000,
-    ),
-    const ServiceTransaction(
-      id: 'TRX-106',
-      dateLabel: '08 DES',
-      timeLabel: '10.45',
-      period: currentPeriod,
-      mechanicId: 'MKN-003',
-      motorcycleInfo: 'Honda Beat · BA 3308 EF',
-      serviceType: 'Servis Rem & Kelistrikan',
-      fee: 85000,
-    ),
-    const ServiceTransaction(
-      id: 'TRX-105',
-      dateLabel: '08 DES',
-      timeLabel: '13.10',
-      period: currentPeriod,
-      mechanicId: 'MKN-001',
-      motorcycleInfo: 'Yamaha Aerox 155 · BA 2910 AB',
-      serviceType: 'Perbaikan Mesin Ringan',
-      fee: 250000,
-    ),
-    const ServiceTransaction(
-      id: 'TRX-104',
-      dateLabel: '09 DES',
-      timeLabel: '09.00',
-      period: currentPeriod,
-      mechanicId: 'MKN-001',
-      motorcycleInfo: 'Honda PCX 160 · BA 6112 CD',
-      serviceType: 'Tune Up & Ganti V-Belt',
-      fee: 180000,
-    ),
-    const ServiceTransaction(
-      id: 'TRX-103',
-      dateLabel: '10 DES',
-      timeLabel: '11.20',
-      period: currentPeriod,
-      mechanicId: 'MKN-002',
-      motorcycleInfo: 'Honda Scoopy · BA 7741 KL',
-      serviceType: 'Ganti Oli & Cek Rem',
-      fee: 75000,
-    ),
-    const ServiceTransaction(
-      id: 'TRX-102',
-      dateLabel: '11 DES',
-      timeLabel: '14.05',
-      period: currentPeriod,
-      mechanicId: 'MKN-001',
-      motorcycleInfo: 'Honda Beat Street · BA 3308 EF',
-      serviceType: 'Servis Rem & Ganti Oli',
-      fee: 95000,
-    ),
-    const ServiceTransaction(
-      id: 'TRX-101',
-      dateLabel: '12 DES',
-      timeLabel: '15.40',
-      period: currentPeriod,
-      mechanicId: 'MKN-001',
-      motorcycleInfo: 'Yamaha Mio M3 · BA 5104 GH',
-      serviceType: 'Servis Kelistrikan & Cek Aki',
-      fee: 110000,
-    ),
-    const ServiceTransaction(
-      id: 'TRX-100',
-      dateLabel: '12 DES',
-      timeLabel: '16.15',
-      period: currentPeriod,
-      mechanicId: 'MKN-001',
-      motorcycleInfo: 'Honda Supra X 125 · BA 1920 MN',
-      serviceType: 'Overhaul Karburator & Rantai',
-      fee: 245000,
-    ),
-    const ServiceTransaction(
-      id: 'TRX-099',
-      dateLabel: '13 DES',
-      timeLabel: '10.00',
-      period: currentPeriod,
-      mechanicId: 'MKN-002',
-      motorcycleInfo: 'Yamaha Vixion · BA 4012 OP',
-      serviceType: 'Perbaikan Kopling & Tune Up',
-      fee: 325000,
-    ),
-    const ServiceTransaction(
-      id: 'TRX-098',
-      dateLabel: '13 DES',
-      timeLabel: '13.30',
-      period: currentPeriod,
-      mechanicId: 'MKN-003',
-      motorcycleInfo: 'Honda CB150R · BA 9023 QR',
-      serviceType: 'Perbaikan Spul & Kiprok',
-      fee: 215000,
-    ),
+  static ServiceTransaction _seed(
+    String id,
+    DateTime serviceAt,
+    PayPeriod period,
+    String mechanicId,
+    String motorcycleInfo,
+    String serviceType,
+    int fee,
+  ) {
+    return ServiceTransaction(
+      id: id,
+      serviceAt: serviceAt,
+      period: period.label,
+      mechanicId: mechanicId,
+      motorcycleInfo: motorcycleInfo,
+      serviceType: serviceType,
+      fee: fee,
+    );
+  }
+
+  // Data dummy transaksi jasa sepeda motor 4 periode mingguan (ID tetap).
+  static final List<ServiceTransaction> _seedTransactions = [
+    // ---- 23 – 29 November 2026 (Andi: 9 servis · Rp 1.100.000) ----
+    _seed('TRX-001', DateTime(2026, 11, 23, 8, 30), _period23To29Nov, 'MKN-001', 'Honda Vario 125 · BA 2231 KA', 'Ganti Oli & Servis CVT', 120000),
+    _seed('TRX-002', DateTime(2026, 11, 23, 10, 15), _period23To29Nov, 'MKN-002', 'Yamaha Jupiter Z1 · BA 6620 LB', 'Tune Up & Servis Injeksi', 140000),
+    _seed('TRX-003', DateTime(2026, 11, 24, 9, 0), _period23To29Nov, 'MKN-001', 'Honda Beat · BA 5517 DC', 'Servis Rem & Ganti Kampas', 95000),
+    _seed('TRX-004', DateTime(2026, 11, 24, 13, 20), _period23To29Nov, 'MKN-003', 'Suzuki Satria F150 · BA 3109 TF', 'Servis Kelistrikan & Cek Aki', 130000),
+    _seed('TRX-005', DateTime(2026, 11, 25, 8, 45), _period23To29Nov, 'MKN-001', 'Yamaha NMAX 155 · BA 7745 GH', 'Tune Up & Servis Injeksi', 150000),
+    _seed('TRX-006', DateTime(2026, 11, 25, 11, 10), _period23To29Nov, 'MKN-001', 'Honda Scoopy · BA 4402 JK', 'Ganti Oli & Cek Rem', 85000),
+    _seed('TRX-007', DateTime(2026, 11, 26, 10, 0), _period23To29Nov, 'MKN-002', 'Honda Revo · BA 8834 MN', 'Perbaikan Mesin Ringan', 210000),
+    _seed('TRX-008', DateTime(2026, 11, 26, 14, 30), _period23To29Nov, 'MKN-001', 'Honda PCX 160 · BA 1288 PQ', 'Tune Up & Ganti V-Belt', 180000),
+    _seed('TRX-009', DateTime(2026, 11, 27, 9, 40), _period23To29Nov, 'MKN-001', 'Yamaha Mio S · BA 6051 RS', 'Servis Kelistrikan & Cek Aki', 110000),
+    _seed('TRX-010', DateTime(2026, 11, 27, 15, 15), _period23To29Nov, 'MKN-003', 'Honda Supra GTR · BA 2970 UV', 'Perbaikan Spul & Kiprok', 175000),
+    _seed('TRX-011', DateTime(2026, 11, 28, 8, 20), _period23To29Nov, 'MKN-001', 'Honda Genio · BA 3816 WX', 'Ganti Oli & Servis CVT', 75000),
+    _seed('TRX-012', DateTime(2026, 11, 28, 13, 0), _period23To29Nov, 'MKN-001', 'Yamaha Aerox 155 · BA 9023 YZ', 'Perbaikan Mesin Ringan', 160000),
+    _seed('TRX-013', DateTime(2026, 11, 29, 10, 30), _period23To29Nov, 'MKN-001', 'Kawasaki KLX 150 · BA 5148 AC', 'Servis Rantai & Gir', 125000),
+
+    // ---- 30 Nov – 6 Desember 2026 (Andi: 7 servis · Rp 950.000) ----
+    _seed('TRX-014', DateTime(2026, 11, 30, 8, 40), _period30NovTo6Dec, 'MKN-001', 'Honda Vario 160 · BA 4521 QX', 'Tune Up & Servis Injeksi', 130000),
+    _seed('TRX-015', DateTime(2026, 11, 30, 11, 0), _period30NovTo6Dec, 'MKN-005', 'Yamaha RX-King · BA 1975 KB', 'Tune Up & Karburator', 160000),
+    _seed('TRX-016', DateTime(2026, 12, 1, 9, 15), _period30NovTo6Dec, 'MKN-001', 'Honda Beat Street · BA 7302 CE', 'Ganti Oli & Cek Rem', 85000),
+    _seed('TRX-017', DateTime(2026, 12, 1, 14, 0), _period30NovTo6Dec, 'MKN-002', 'Yamaha Lexi · BA 2648 DF', 'Ganti Oli & Servis CVT', 90000),
+    _seed('TRX-018', DateTime(2026, 12, 2, 10, 20), _period30NovTo6Dec, 'MKN-001', 'Suzuki Nex II · BA 6187 EG', 'Perbaikan Mesin Ringan', 175000),
+    _seed('TRX-019', DateTime(2026, 12, 3, 8, 50), _period30NovTo6Dec, 'MKN-001', 'Honda Scoopy · BA 7741 KL', 'Servis Rem & Ganti Kampas', 95000),
+    _seed('TRX-020', DateTime(2026, 12, 3, 13, 35), _period30NovTo6Dec, 'MKN-005', 'Honda Win 100 · BA 3390 FH', 'Overhaul Karburator', 185000),
+    _seed('TRX-021', DateTime(2026, 12, 4, 9, 30), _period30NovTo6Dec, 'MKN-001', 'Yamaha Fino · BA 5536 GJ', 'Servis Kelistrikan & Cek Aki', 140000),
+    _seed('TRX-022', DateTime(2026, 12, 5, 10, 45), _period30NovTo6Dec, 'MKN-001', 'Honda CRF150L · BA 8812 HK', 'Overhaul Karburator & Rantai', 200000),
+    _seed('TRX-023', DateTime(2026, 12, 5, 15, 10), _period30NovTo6Dec, 'MKN-002', 'Yamaha Vega Force · BA 4073 JL', 'Tune Up & Servis Injeksi', 135000),
+    _seed('TRX-024', DateTime(2026, 12, 6, 9, 0), _period30NovTo6Dec, 'MKN-001', 'Honda ADV 160 · BA 1604 KM', 'Ganti Oli & Servis CVT', 125000),
+
+    // ---- 7 – 13 Desember 2026 ----
+    _seed('TRX-025', DateTime(2026, 12, 7, 8, 15), _period7To13Dec, 'MKN-001', 'Honda Vario 160 · BA 4521 QX', 'Ganti Oli & Servis CVT', 120000),
+    _seed('TRX-026', DateTime(2026, 12, 7, 9, 30), _period7To13Dec, 'MKN-002', 'Yamaha NMAX 155 · BA 8812 RT', 'Tune Up & Servis Injeksi', 150000),
+    _seed('TRX-027', DateTime(2026, 12, 8, 10, 45), _period7To13Dec, 'MKN-003', 'Honda Beat · BA 3308 EF', 'Servis Rem & Kelistrikan', 85000),
+    _seed('TRX-028', DateTime(2026, 12, 8, 13, 10), _period7To13Dec, 'MKN-001', 'Yamaha Aerox 155 · BA 2910 AB', 'Perbaikan Mesin Ringan', 250000),
+    _seed('TRX-029', DateTime(2026, 12, 9, 9, 0), _period7To13Dec, 'MKN-001', 'Honda PCX 160 · BA 6112 CD', 'Tune Up & Ganti V-Belt', 180000),
+    _seed('TRX-030', DateTime(2026, 12, 10, 11, 20), _period7To13Dec, 'MKN-002', 'Honda Scoopy · BA 7741 KL', 'Ganti Oli & Cek Rem', 75000),
+    _seed('TRX-031', DateTime(2026, 12, 11, 14, 5), _period7To13Dec, 'MKN-001', 'Honda Beat Street · BA 3308 EF', 'Servis Rem & Ganti Oli', 95000),
+    _seed('TRX-032', DateTime(2026, 12, 12, 15, 40), _period7To13Dec, 'MKN-001', 'Yamaha Mio M3 · BA 5104 GH', 'Servis Kelistrikan & Cek Aki', 110000),
+    _seed('TRX-033', DateTime(2026, 12, 12, 16, 15), _period7To13Dec, 'MKN-001', 'Honda Supra X 125 · BA 1920 MN', 'Overhaul Karburator & Rantai', 245000),
+    _seed('TRX-034', DateTime(2026, 12, 13, 10, 0), _period7To13Dec, 'MKN-002', 'Yamaha Vixion · BA 4012 OP', 'Perbaikan Kopling & Tune Up', 325000),
+    _seed('TRX-035', DateTime(2026, 12, 13, 13, 30), _period7To13Dec, 'MKN-003', 'Honda CB150R · BA 9023 QR', 'Perbaikan Spul & Kiprok', 215000),
+
+    // ---- 13 – 19 Desember 2026 (periode berjalan) ----
+    _seed('TRX-036', DateTime(2026, 12, 13, 15, 30), _period13To19Dec, 'MKN-001', 'Honda Vario 125 · BA 2231 KA', 'Servis Rem & Ganti Kampas', 105000),
+    _seed('TRX-037', DateTime(2026, 12, 14, 10, 50), _period13To19Dec, 'MKN-007', 'Yamaha Byson · BA 6729 NP', 'Servis Rantai & Gir', 140000),
+    _seed('TRX-038', DateTime(2026, 12, 15, 9, 10), _period13To19Dec, 'MKN-002', 'Honda Verza · BA 3158 QR', 'Tune Up & Servis Injeksi', 145000),
+    _seed('TRX-039', DateTime(2026, 12, 15, 13, 45), _period13To19Dec, 'MKN-003', 'Yamaha Mio J · BA 9410 ST', 'Servis Kelistrikan & Cek Aki', 120000),
+    _seed('TRX-040', DateTime(2026, 12, 16, 8, 55), _period13To19Dec, 'MKN-001', 'Honda PCX 160 · BA 6112 CD', 'Ganti Oli & Servis CVT', 130000),
+    _seed('TRX-041', DateTime(2026, 12, 17, 11, 30), _period13To19Dec, 'MKN-006', 'Honda Beat · BA 5517 DC', 'Ganti Oli & Cek Rem', 80000),
+    _seed('TRX-042', DateTime(2026, 12, 17, 15, 0), _period13To19Dec, 'MKN-001', 'Yamaha NMAX 155 · BA 8812 RT', 'Perbaikan Mesin Ringan', 230000),
+    _seed('TRX-043', DateTime(2026, 12, 18, 10, 15), _period13To19Dec, 'MKN-002', 'Suzuki Address · BA 2085 UV', 'Ganti Oli & Servis CVT', 95000),
+    _seed('TRX-044', DateTime(2026, 12, 19, 9, 20), _period13To19Dec, 'MKN-006', 'Honda Supra X 125 · BA 1920 MN', 'Servis Rutin & Ganti Busi', 90000),
+    _seed('TRX-045', DateTime(2026, 12, 19, 14, 40), _period13To19Dec, 'MKN-001', 'Honda Genio · BA 3816 WX', 'Tune Up & Ganti V-Belt', 165000),
+    _seed('TRX-046', DateTime(2026, 12, 19, 16, 10), _period13To19Dec, 'MKN-003', 'Yamaha Aerox 155 · BA 2910 AB', 'Perbaikan Spul & Kiprok', 190000),
   ];
 
-  // Arsip minggu sebelumnya untuk riwayat slip Mekanik
-  final List<WeeklyArchive> _previousArchives = const [
-    WeeklyArchive(
-      period: '30 Nov – 6 Desember 2026',
-      payDate: '6 Desember 2026',
-      serviceCount: 7,
-      totalFee: 950000,
-    ),
-    WeeklyArchive(
-      period: '23 – 29 November 2026',
-      payDate: '29 November 2026',
-      serviceCount: 9,
-      totalFee: 1100000,
-    ),
-  ];
+  static final Set<String> _seedIds = _seedTransactions.map((t) => t.id).toSet();
 
-  bool _isPayrollSaved = false;
+  /// Semua transaksi (seed + Firestore + input sesi ini), terbaru di atas.
+  final List<ServiceTransaction> _transactions = [];
+
+  /// Input Admin pada sesi ini, dipertahankan walau sinkronisasi cloud gagal.
+  final Map<String, ServiceTransaction> _localTransactions = {};
+
+  /// Periode yang gajinya sudah dihitung & disimpan (minggu lalu = lunas).
+  final Set<String> _savedPayrollPeriods = {
+    for (final p in seedPeriods)
+      if (p != _period13To19Dec) p.label,
+  };
+
+  bool _seedChecked = false;
 
   List<Mechanic> get mechanics => List.unmodifiable(_mechanics);
   List<ServiceTransaction> get transactions => List.unmodifiable(_transactions);
-  List<WeeklyArchive> get previousArchives => _previousArchives;
-  bool get isPayrollSaved => _isPayrollSaved;
+
+  bool isPayrollSaved(String period) => _savedPayrollPeriods.contains(period);
 
   Mechanic? findMechanicById(String id) {
     for (final m in _mechanics) {
@@ -461,20 +644,161 @@ class GajiinStore extends ChangeNotifier {
     return null;
   }
 
-  List<ServiceTransaction> transactionsByMechanic(String mechanicId) {
-    return _transactions.where((t) => t.mechanicId == mechanicId).toList();
+  List<ServiceTransaction> transactionsInPeriod(String period) {
+    return _transactions.where((t) => t.period == period).toList();
   }
 
-  int totalFeeByMechanic(String mechanicId) {
-    return transactionsByMechanic(mechanicId)
-        .fold(0, (total, item) => total + item.fee);
+  /// Transaksi milik mekanik; jika [period] diisi, hanya periode tersebut.
+  List<ServiceTransaction> transactionsByMechanic(
+    String mechanicId, {
+    String? period,
+  }) {
+    return _transactions
+        .where(
+          (t) =>
+              t.mechanicId == mechanicId &&
+              (period == null || t.period == period),
+        )
+        .toList();
   }
 
-  int get totalAllFees => _transactions.fold(0, (total, t) => total + t.fee);
-  int get totalAllMechanicShare => (totalAllFees * 0.8).round();
-  int get totalAllWorkshopShare => totalAllFees - totalAllMechanicShare;
+  int totalFeeByMechanic(String mechanicId, {String? period}) {
+    return transactionsByMechanic(
+      mechanicId,
+      period: period,
+    ).fold(0, (total, item) => total + item.fee);
+  }
 
+  int totalFeeInPeriod(String period) {
+    return transactionsInPeriod(
+      period,
+    ).fold(0, (total, item) => total + item.fee);
+  }
+
+  int totalMechanicShareInPeriod(String period) {
+    return (totalFeeInPeriod(period) * 0.8).round();
+  }
+
+  int totalWorkshopShareInPeriod(String period) {
+    return totalFeeInPeriod(period) - totalMechanicShareInPeriod(period);
+  }
+
+  /// Mekanik yang memiliki transaksi pada [period].
+  List<Mechanic> mechanicsWithJobsIn(String period) {
+    return _mechanics
+        .where((m) => totalFeeByMechanic(m.id, period: period) > 0)
+        .toList();
+  }
+
+  /// Arsip slip gaji mingguan seorang mekanik (terbaru di urutan pertama).
+  List<WeeklyArchive> archivesForMechanic(String mechanicId) {
+    return [
+      for (final p in payPeriods)
+        WeeklyArchive(
+          payPeriod: p,
+          serviceCount: transactionsByMechanic(
+            mechanicId,
+            period: p.label,
+          ).length,
+          totalFee: totalFeeByMechanic(mechanicId, period: p.label),
+          isPaid: isPayrollSaved(p.label),
+        ),
+    ];
+  }
+
+  // --------------------------------------------------------------------------
+  // Sinkronisasi Firestore
+  // --------------------------------------------------------------------------
+
+  void _initFirestoreSync() {
+    try {
+      FirebaseFirestore.instance
+          .collection(_collection)
+          .snapshots()
+          .listen(
+            _applyRemoteSnapshot,
+            onError: (Object e) => debugPrint('Firestore sync note: $e'),
+          );
+    } catch (e) {
+      debugPrint('Firestore listener note: $e');
+    }
+  }
+
+  void _applyRemoteSnapshot(QuerySnapshot<Map<String, dynamic>> snapshot) {
+    final remote = <String, ServiceTransaction>{};
+    for (final doc in snapshot.docs) {
+      final trx = ServiceTransaction.fromFirestore(doc.id, doc.data());
+      if (trx != null) remote[trx.id] = trx;
+    }
+
+    if (!_seedChecked) {
+      _seedChecked = true;
+      _pushMissingSeeds(remote.keys.toSet());
+    }
+
+    // Prioritas: seed < input lokal sesi ini < data cloud (ID sama ditimpa).
+    final merged = <String, ServiceTransaction>{
+      for (final t in _seedTransactions) t.id: t,
+      ..._localTransactions,
+      ...remote,
+    };
+    for (final trx in merged.values) {
+      _ensurePeriodForTransaction(trx);
+    }
+    _transactions
+      ..clear()
+      ..addAll(merged.values);
+    _sortTransactions();
+    notifyListeners();
+  }
+
+  /// Mengunggah data dummy yang belum ada di Firestore (idempoten, ID tetap).
+  void _pushMissingSeeds(Set<String> remoteIds) {
+    final missing = _seedTransactions
+        .where((t) => !remoteIds.contains(t.id))
+        .toList();
+    if (missing.isEmpty) return;
+    try {
+      final collection = FirebaseFirestore.instance.collection(_collection);
+      final batch = FirebaseFirestore.instance.batch();
+      for (final trx in missing) {
+        batch.set(collection.doc(trx.id), trx.toFirestore());
+      }
+      batch.commit().catchError(
+        (Object e) => debugPrint('Auto-seed note: $e'),
+      );
+    } catch (e) {
+      debugPrint('Auto-seed note: $e');
+    }
+  }
+
+  void _sortTransactions() {
+    _transactions.sort((a, b) {
+      final periodCmp = periodIndex(a.period).compareTo(periodIndex(b.period));
+      if (periodCmp != 0) return periodCmp;
+      final isSeedA = _seedIds.contains(a.id);
+      final isSeedB = _seedIds.contains(b.id);
+      if (isSeedA != isSeedB) return isSeedA ? 1 : -1;
+      final timeCmp = b.serviceAt.compareTo(a.serviceAt);
+      if (timeCmp != 0) return timeCmp;
+      return b.id.compareTo(a.id);
+    });
+  }
+
+  String _nextTransactionId() {
+    var maxNumber = 0;
+    for (final t in _transactions) {
+      if (!t.id.startsWith('TRX-')) continue;
+      final number = int.tryParse(t.id.substring(4));
+      if (number != null && number > maxNumber) maxNumber = number;
+    }
+    return 'TRX-${(maxNumber + 1).toString().padLeft(3, '0')}';
+  }
+
+  // --------------------------------------------------------------------------
   // CRUD Mekanik (khusus Role Admin)
+  // --------------------------------------------------------------------------
+
   void addMechanic({
     required String name,
     required String phone,
@@ -510,50 +834,116 @@ class GajiinStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  // --------------------------------------------------------------------------
   // Catat Transaksi Jasa Motor (khusus Role Admin)
-  void addTransaction({
-    required String dateLabel,
+  // --------------------------------------------------------------------------
+
+  /// Mencatat transaksi sesuai waktu input ([serviceAt], default sekarang).
+  /// Jika waktu input telah melewati periode mingguan sebelumnya, periode baru
+  /// otomatis ditambahkan dan transaksi masuk ke periode tersebut.
+  ServiceTransaction addTransaction({
     required String mechanicId,
     required String serviceType,
     required int fee,
     required String motorcycleInfo,
+    DateTime? serviceAt,
   }) {
-    final nextNum = 109 + _transactions.length;
-    _transactions.insert(
-      0,
-      ServiceTransaction(
-        id: 'TRX-$nextNum',
-        dateLabel: dateLabel,
-        timeLabel: 'Baru saja',
-        period: currentPeriod,
-        mechanicId: mechanicId,
-        motorcycleInfo: motorcycleInfo,
-        serviceType: serviceType,
-        fee: fee,
-      ),
+    final recordedAt = serviceAt ?? DateTime.now();
+    final targetPeriod = _ensurePeriodForDate(recordedAt);
+    final trx = ServiceTransaction(
+      id: _nextTransactionId(),
+      serviceAt: recordedAt,
+      period: targetPeriod.label,
+      mechanicId: mechanicId,
+      motorcycleInfo: motorcycleInfo,
+      serviceType: serviceType,
+      fee: fee,
     );
-    _isPayrollSaved = false;
+    _localTransactions[trx.id] = trx;
+    _transactions.add(trx);
+    _sortTransactions();
+    // Ada transaksi baru → gaji periode tujuan perlu dihitung ulang.
+    _savedPayrollPeriods.remove(trx.period);
     notifyListeners();
 
     try {
-      FirebaseFirestore.instance.collection('transactions').add({
-        'dateLabel': dateLabel,
-        'timeLabel': 'Baru saja',
-        'period': currentPeriod,
-        'mechanicId': mechanicId,
-        'motorcycleInfo': motorcycleInfo,
-        'serviceType': serviceType,
-        'fee': fee,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+      FirebaseFirestore.instance
+          .collection(_collection)
+          .doc(trx.id)
+          .set(trx.toFirestore())
+          .catchError((Object e) => debugPrint('Firestore write note: $e'));
     } catch (e) {
       debugPrint('Firestore write note: $e');
     }
+    return trx;
   }
 
-  void markPayrollSaved() {
-    _isPayrollSaved = true;
-    notifyListeners();
+  void markPayrollSaved(String period) {
+    if (_savedPayrollPeriods.add(period)) notifyListeners();
+  }
+}
+
+/// Label jam transaksi yang otomatis berganti dari "Baru saja" ke jam input
+/// asli tepat setelah 1 menit, tanpa perlu interaksi pengguna.
+class TransactionTimeText extends StatefulWidget {
+  final ServiceTransaction transaction;
+  final TextStyle? style;
+  final DateTime Function() nowProvider;
+
+  const TransactionTimeText({
+    super.key,
+    required this.transaction,
+    this.style,
+    this.nowProvider = DateTime.now,
+  });
+
+  @override
+  State<TransactionTimeText> createState() => _TransactionTimeTextState();
+}
+
+class _TransactionTimeTextState extends State<TransactionTimeText> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleRefresh();
+  }
+
+  @override
+  void didUpdateWidget(covariant TransactionTimeText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.transaction.id != widget.transaction.id ||
+        oldWidget.transaction.serviceAt != widget.transaction.serviceAt ||
+        oldWidget.nowProvider != widget.nowProvider) {
+      _scheduleRefresh();
+    }
+  }
+
+  void _scheduleRefresh() {
+    _timer?.cancel();
+    _timer = null;
+    final remaining = widget.transaction.freshRemaining(widget.nowProvider());
+    if (remaining == null) return;
+    _timer = Timer(remaining + const Duration(milliseconds: 50), () {
+      if (!mounted) return;
+      setState(() {});
+      _scheduleRefresh();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      widget.transaction.timeLabelAt(widget.nowProvider()),
+      style: widget.style,
+    );
   }
 }
 
@@ -1274,9 +1664,7 @@ class _MekanikShellState extends State<MekanikShell> {
                 child: _tabIndex == 0
                     ? _MekanikSlipArchiveTab(
                         mechanic: mechanic,
-                        currentJobs: myJobs,
-                        previousArchives: widget.store.previousArchives,
-                        isPayrollSaved: widget.store.isPayrollSaved,
+                        archives: widget.store.archivesForMechanic(mechanic.id),
                         onOpenHistory: () => setState(() => _tabIndex = 1),
                       )
                     : _MekanikHistoryTab(mechanic: mechanic, jobs: myJobs),
@@ -1313,16 +1701,14 @@ class _MekanikShellState extends State<MekanikShell> {
 
 class _MekanikSlipArchiveTab extends StatefulWidget {
   final Mechanic mechanic;
-  final List<ServiceTransaction> currentJobs;
-  final List<WeeklyArchive> previousArchives;
-  final bool isPayrollSaved;
+
+  /// Arsip seluruh periode (periode berjalan di urutan pertama).
+  final List<WeeklyArchive> archives;
   final VoidCallback onOpenHistory;
 
   const _MekanikSlipArchiveTab({
     required this.mechanic,
-    required this.currentJobs,
-    required this.previousArchives,
-    required this.isPayrollSaved,
+    required this.archives,
     required this.onOpenHistory,
   });
 
@@ -1336,31 +1722,37 @@ class _MekanikSlipArchiveTabState extends State<_MekanikSlipArchiveTab> {
   @override
   void initState() {
     super.initState();
-    _selectedPeriod = GajiinStore.currentPeriod;
+    _selectedPeriod = widget.archives.first.period;
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentFee = widget.currentJobs.fold(0, (total, item) => total + item.fee);
-    final currentWeek = WeeklyArchive(
-      period: GajiinStore.currentPeriod,
-      payDate: '13 Desember 2026',
-      serviceCount: widget.currentJobs.length,
-      totalFee: currentFee,
-      isPaid: widget.isPayrollSaved,
-    );
-    final monthlyTotal =
-        currentWeek.mechanicShare + widget.previousArchives.first.mechanicShare;
-
-    final allPeriods = [
-      currentWeek,
-      ...widget.previousArchives,
-    ];
-
+    final allPeriods = widget.archives;
+    final latestArchive = allPeriods.first;
+    final currentLabel = latestArchive.period;
     final selectedArchive = allPeriods.firstWhere(
       (a) => a.period == _selectedPeriod,
-      orElse: () => currentWeek,
+      orElse: () => latestArchive,
     );
+
+    // Pendapatan bulan ini = semua periode yang tanggal gajiannya jatuh
+    // pada bulan yang sama dengan periode berjalan.
+    final monthRef = latestArchive.payPeriod.end;
+    final monthArchives = allPeriods.where(
+      (a) =>
+          a.payPeriod.end.year == monthRef.year &&
+          a.payPeriod.end.month == monthRef.month,
+    );
+    final monthlyTotal = monthArchives.fold(
+      0,
+      (total, a) => total + a.mechanicShare,
+    );
+    final monthlyCount = monthArchives.fold(
+      0,
+      (total, a) => total + a.serviceCount,
+    );
+    final monthLabel =
+        '${kMonthNamesId[monthRef.month - 1].toUpperCase()} ${monthRef.year}';
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -1378,7 +1770,7 @@ class _MekanikSlipArchiveTabState extends State<_MekanikSlipArchiveTab> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${widget.mechanic.name.toUpperCase()} (${widget.mechanic.id}) · DESEMBER 2026',
+                '${widget.mechanic.name.toUpperCase()} (${widget.mechanic.id}) · $monthLabel',
                 style: const TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 10,
@@ -1397,7 +1789,7 @@ class _MekanikSlipArchiveTabState extends State<_MekanikSlipArchiveTab> {
               ),
               const SizedBox(height: 4),
               Text(
-                'PENDAPATAN 80% BULAN INI · ${widget.currentJobs.length + widget.previousArchives.first.serviceCount} SERVIS MOTOR',
+                'PENDAPATAN 80% BULAN INI · $monthlyCount SERVIS MOTOR',
                 style: const TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 10,
@@ -1460,7 +1852,7 @@ class _MekanikSlipArchiveTabState extends State<_MekanikSlipArchiveTab> {
         _buildPeriodCard(
           context,
           selectedArchive,
-          isLatest: selectedArchive.period == GajiinStore.currentPeriod,
+          isLatest: selectedArchive.period == currentLabel,
         ),
         const SizedBox(height: 14),
 
@@ -1471,7 +1863,7 @@ class _MekanikSlipArchiveTabState extends State<_MekanikSlipArchiveTab> {
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
-            'Privasi Akun: Sistem otomatis hanya menampilkan slip gaji milik ${widget.mechanic.name} tanpa akses menu Admin/Owner.',
+            'Privasi Akun: Sistem otomatis hanya menampilkan slip gaji milik ${widget.mechanic.name}.',
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
@@ -1857,62 +2249,27 @@ class _MekanikSlipDetailPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Slip gaji ${archive.period} disimpan sebagai PDF.',
-                              ),
-                            ),
-                          );
-                        },
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.carbon,
-                          side: const BorderSide(
-                            color: AppColors.carbon,
-                            width: 1.5,
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: const Text(
-                          'UNDUH PDF',
-                          style: TextStyle(
-                            fontFamily: 'monospace',
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: onOpenHistory,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.orange,
+                      foregroundColor: AppColors.carbon,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: onOpenHistory,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.orange,
-                          foregroundColor: AppColors.carbon,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: const Text(
-                          'LIHAT RIWAYAT →',
-                          style: TextStyle(
-                            fontFamily: 'monospace',
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                    child: const Text(
+                      'LIHAT RIWAYAT →',
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ],
             ),
@@ -2617,6 +2974,14 @@ class _AdminTransactionsTab extends StatefulWidget {
 }
 
 class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
+  late String _selectedPeriod;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedPeriod = widget.store.currentPeriod.label;
+  }
+
   void _openAddTransactionModal() {
     final activeMechanics = widget.store.mechanics
         .where((m) => m.isActive)
@@ -2823,14 +3188,30 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                             });
                             return;
                           }
-                          widget.store.addTransaction(
-                            dateLabel: 'HARI INI',
+                          final prevPeriodCount = widget.store.periods.length;
+                          final added = widget.store.addTransaction(
                             mechanicId: selectedMechanicId,
                             serviceType: selectedService,
                             fee: parsedFee,
                             motorcycleInfo: motorCtrl.text.trim(),
                           );
+                          final createdNewPeriod =
+                              widget.store.periods.length > prevPeriodCount;
+                          if (_selectedPeriod != added.period) {
+                            setState(() {
+                              _selectedPeriod = added.period;
+                            });
+                          }
                           Navigator.of(ctx).pop();
+                          if (createdNewPeriod && mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Periode baru "${added.period}" otomatis dibuat & transaksi tersimpan.',
+                                ),
+                              ),
+                            );
+                          }
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.orange,
@@ -2861,13 +3242,70 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
 
   @override
   Widget build(BuildContext context) {
-    final trxList = widget.store.transactions;
+    final selectedPayPeriod =
+        widget.store.periodByLabel(_selectedPeriod) ??
+        widget.store.currentPeriod;
+    final activePeriodLabel = selectedPayPeriod.label;
+    final trxList = widget.store.transactionsInPeriod(activePeriodLabel);
+    final periodTotalFee = widget.store.totalFeeInPeriod(activePeriodLabel);
+    final periodMechanicShare = widget.store.totalMechanicShareInPeriod(
+      activePeriodLabel,
+    );
+    final periodWorkshopShare = widget.store.totalWorkshopShareInPeriod(
+      activePeriodLabel,
+    );
 
     return Stack(
       children: [
         ListView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 88),
           children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'PERIODE MINGGUAN',
+                    style: TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(activePeriodLabel),
+                    initialValue: activePeriodLabel,
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: AppColors.surfaceSoft,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: AppColors.border),
+                      ),
+                    ),
+                    items: widget.store.periods
+                        .map((p) => DropdownMenuItem(value: p, child: Text(p)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _selectedPeriod = v);
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
@@ -2879,9 +3317,9 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'TOTAL JASA MINGGU INI · 7–13 DES 2026',
-                    style: TextStyle(
+                  Text(
+                    'TOTAL JASA MINGGUAN · ${selectedPayPeriod.shortLabel}',
+                    style: const TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
@@ -2890,7 +3328,7 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    formatRupiah(widget.store.totalAllFees),
+                    formatRupiah(periodTotalFee),
                     style: const TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w900,
@@ -2899,7 +3337,7 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '${trxList.length} SERVIS MOTOR · 80% ${formatRupiah(widget.store.totalAllMechanicShare)} · 20% ${formatRupiah(widget.store.totalAllWorkshopShare)}',
+                    '${trxList.length} SERVIS MOTOR · 80% ${formatRupiah(periodMechanicShare)} · 20% ${formatRupiah(periodWorkshopShare)}',
                     style: const TextStyle(
                       fontFamily: 'monospace',
                       fontSize: 9.5,
@@ -2958,12 +3396,13 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         SizedBox(
-                          width: 54,
+                          width: 68,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                t.timeLabel,
+                              TransactionTimeText(
+                                key: ValueKey('${t.id}_${t.serviceAt.microsecondsSinceEpoch}'),
+                                transaction: t,
                                 style: const TextStyle(
                                   fontFamily: 'monospace',
                                   fontSize: 10.5,
@@ -2971,10 +3410,19 @@ class _AdminTransactionsTabState extends State<_AdminTransactionsTab> {
                                 ),
                               ),
                               Text(
-                                t.id,
+                                t.dateLabel,
                                 style: const TextStyle(
                                   fontFamily: 'monospace',
                                   fontSize: 9,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                              Text(
+                                t.id,
+                                style: const TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 8.5,
                                   color: AppColors.textMuted,
                                 ),
                               ),
@@ -3055,26 +3503,33 @@ class _AdminPayrollTab extends StatefulWidget {
 }
 
 class _AdminPayrollTabState extends State<_AdminPayrollTab> {
-  final Set<String> _selectedIds = {'MKN-001', 'MKN-002', 'MKN-003'};
+  final Set<String> _selectedIds = {};
   late String _selectedPeriod;
 
   @override
   void initState() {
     super.initState();
     _selectedPeriod = widget.store.periods.first;
+    _selectedIds.addAll(
+      widget.store.mechanicsWithJobsIn(_selectedPeriod).map((m) => m.id),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // Hanya tampilkan mekanik yang memiliki transaksi pada periode berjalan
-    final mechanicsWithJobs = widget.store.mechanics
-        .where((m) => widget.store.totalFeeByMechanic(m.id) > 0)
-        .toList();
+    // Hanya tampilkan mekanik yang memiliki transaksi pada periode terpilih
+    final mechanicsWithJobs = widget.store.mechanicsWithJobsIn(_selectedPeriod);
+    final selectedCount = mechanicsWithJobs
+        .where((m) => _selectedIds.contains(m.id))
+        .length;
 
     int totalSelectedFee = 0;
     for (final m in mechanicsWithJobs) {
       if (_selectedIds.contains(m.id)) {
-        totalSelectedFee += widget.store.totalFeeByMechanic(m.id);
+        totalSelectedFee += widget.store.totalFeeByMechanic(
+          m.id,
+          period: _selectedPeriod,
+        );
       }
     }
     final totalMechanicPay = (totalSelectedFee * 0.8).round();
@@ -3145,7 +3600,16 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
                     .map((p) => DropdownMenuItem(value: p, child: Text(p)))
                     .toList(),
                 onChanged: (v) {
-                  if (v != null) setState(() => _selectedPeriod = v);
+                  if (v != null) {
+                    setState(() {
+                      _selectedPeriod = v;
+                      _selectedIds
+                        ..clear()
+                        ..addAll(
+                          widget.store.mechanicsWithJobsIn(v).map((m) => m.id),
+                        );
+                    });
+                  }
                 },
               ),
             ],
@@ -3185,7 +3649,9 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      widget.store.isPayrollSaved ? 'TERSIMPAN' : 'SIAP SIMPAN',
+                      widget.store.isPayrollSaved(_selectedPeriod)
+                          ? 'TERSIMPAN'
+                          : 'SIAP SIMPAN',
                       style: const TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 9.5,
@@ -3220,7 +3686,7 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
         ),
         const SizedBox(height: 18),
         Text(
-          'PILIH MEKANIK (${_selectedIds.length} / ${mechanicsWithJobs.length} DIPILIH)',
+          'PILIH MEKANIK ($selectedCount / ${mechanicsWithJobs.length} DIPILIH)',
           style: const TextStyle(
             fontFamily: 'monospace',
             fontSize: 10.5,
@@ -3243,7 +3709,10 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
                 const Divider(height: 1, color: AppColors.divider),
             itemBuilder: (_, index) {
               final m = mechanicsWithJobs[index];
-              final fee = widget.store.totalFeeByMechanic(m.id);
+              final fee = widget.store.totalFeeByMechanic(
+                m.id,
+                period: _selectedPeriod,
+              );
               final share80 = (fee * 0.8).round();
               final share20 = fee - share80;
               final checked = _selectedIds.contains(m.id);
@@ -3319,14 +3788,14 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
           width: double.infinity,
           height: 50,
           child: ElevatedButton(
-            onPressed: _selectedIds.isEmpty
+            onPressed: selectedCount == 0
                 ? null
                 : () {
-                    widget.store.markPayrollSaved();
+                    widget.store.markPayrollSaved(_selectedPeriod);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
-                          'Gaji mingguan (${formatRupiah(totalMechanicPay)}) tersimpan & diterbitkan ke slip mekanik.',
+                          'Gaji mingguan $_selectedPeriod (${formatRupiah(totalMechanicPay)}) tersimpan & diterbitkan ke slip mekanik.',
                         ),
                       ),
                     );
@@ -3360,7 +3829,7 @@ class _AdminPayrollTabState extends State<_AdminPayrollTab> {
 }
 
 // ============================================================================
-// ROLE 3: OWNER (Laporan Mingguan, Cetak/PDF & Lihat Data Read-Only)
+// ROLE 3: OWNER (Laporan Mingguan, Simpan PDF & Lihat Data Read-Only)
 // ============================================================================
 
 class OwnerShell extends StatefulWidget {
@@ -3461,13 +3930,27 @@ class _OwnerReportTab extends StatefulWidget {
 }
 
 class _OwnerReportTabState extends State<_OwnerReportTab> {
-  String _selectedPeriod = GajiinStore.currentPeriod;
+  late String _selectedPeriod;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedPeriod = widget.store.currentPeriod.label;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final mechanicsWithJobs = widget.store.mechanics
-        .where((m) => widget.store.totalFeeByMechanic(m.id) > 0)
-        .toList();
+    final periodTransactions = widget.store.transactionsInPeriod(
+      _selectedPeriod,
+    );
+    final mechanicsWithJobs = widget.store.mechanicsWithJobsIn(_selectedPeriod);
+    final periodTotalFee = widget.store.totalFeeInPeriod(_selectedPeriod);
+    final periodMechanicShare = widget.store.totalMechanicShareInPeriod(
+      _selectedPeriod,
+    );
+    final periodWorkshopShare = widget.store.totalWorkshopShareInPeriod(
+      _selectedPeriod,
+    );
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -3530,7 +4013,7 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
               ),
             ),
             Text(
-              '${widget.store.transactions.length} SERVIS MOTOR',
+              '${periodTransactions.length} SERVIS MOTOR',
               style: const TextStyle(
                 fontFamily: 'monospace',
                 fontSize: 10.5,
@@ -3555,8 +4038,14 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
                 const Divider(height: 1, color: AppColors.divider),
             itemBuilder: (_, index) {
               final m = mechanicsWithJobs[index];
-              final jobs = widget.store.transactionsByMechanic(m.id);
-              final fee = widget.store.totalFeeByMechanic(m.id);
+              final jobs = widget.store.transactionsByMechanic(
+                m.id,
+                period: _selectedPeriod,
+              );
+              final fee = widget.store.totalFeeByMechanic(
+                m.id,
+                period: _selectedPeriod,
+              );
               final share80 = (fee * 0.8).round();
 
               return ListTile(
@@ -3611,7 +4100,7 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
         ),
         const SizedBox(height: 16),
 
-        // Kartu Ringkasan Gelap + Tombol Ekspor PDF / Cetak Printer
+        // Kartu Ringkasan Gelap + Tombol Ekspor PDF
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -3634,7 +4123,7 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
               ),
               const SizedBox(height: 4),
               Text(
-                formatRupiah(widget.store.totalAllMechanicShare),
+                formatRupiah(periodMechanicShare),
                 style: const TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.w900,
@@ -3645,7 +4134,7 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
               const SplitRatioBar(darkBackground: true),
               const SizedBox(height: 8),
               Text(
-                'TOTAL JASA ${formatRupiah(widget.store.totalAllFees)} · BENGKEL (20%) ${formatRupiah(widget.store.totalAllWorkshopShare)}',
+                'TOTAL JASA ${formatRupiah(periodTotalFee)} · BENGKEL (20%) ${formatRupiah(periodWorkshopShare)}',
                 style: const TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 9.5,
@@ -3654,51 +4143,27 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
                 ),
               ),
               const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () => _openPrintPreview(context, isPdf: true),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.orange,
-                        foregroundColor: AppColors.carbon,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      child: const Text(
-                        'SIMPAN PDF',
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => _openPdfPreview(context),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.orange,
+                    foregroundColor: AppColors.carbon,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _openPrintPreview(context, isPdf: false),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: AppColors.textSecondary),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      child: const Text(
-                        'CETAK PRINTER',
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                  child: const Text(
+                    'SIMPAN PDF',
+                    style: TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                ],
+                ),
               ),
             ],
           ),
@@ -3707,13 +4172,12 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
     );
   }
 
-  void _openPrintPreview(BuildContext context, {required bool isPdf}) {
+  void _openPdfPreview(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => _OwnerExportPreviewPage(
           store: widget.store,
           period: _selectedPeriod,
-          initialPdf: isPdf,
         ),
       ),
     );
@@ -3723,12 +4187,10 @@ class _OwnerReportTabState extends State<_OwnerReportTab> {
 class _OwnerExportPreviewPage extends StatefulWidget {
   final GajiinStore store;
   final String period;
-  final bool initialPdf;
 
   const _OwnerExportPreviewPage({
     required this.store,
     required this.period,
-    required this.initialPdf,
   });
 
   @override
@@ -3737,28 +4199,80 @@ class _OwnerExportPreviewPage extends StatefulWidget {
 }
 
 class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
-  late bool _isPdf;
-  bool _includeSignature = true;
-  bool _includeDetails = false;
+  bool _isSaving = false;
+  String? _savedFilePath;
+  String? _errorMessage;
 
-  @override
-  void initState() {
-    super.initState();
-    _isPdf = widget.initialPdf;
+  Future<void> _savePdfToLocal() async {
+    if (_isSaving) return;
+    setState(() {
+      _isSaving = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final period = widget.period;
+      final mechanicsWithJobs = widget.store.mechanicsWithJobsIn(period);
+      final rows = mechanicsWithJobs.map((m) {
+        final jobs = widget.store.transactionsByMechanic(m.id, period: period);
+        final fee = widget.store.totalFeeByMechanic(m.id, period: period);
+        final share80 = (fee * 0.8).round();
+        return OwnerMechanicReportRow(
+          mechanicId: m.id,
+          mechanicName: m.name,
+          serviceCount: jobs.length,
+          totalFee: fee,
+          mechanicShare: share80,
+          workshopShare: fee - share80,
+        );
+      }).toList();
+
+      final saved = await OwnerReportPdfService.saveReportToLocalFile(
+        period: period,
+        rows: rows,
+        totalFee: widget.store.totalFeeInPeriod(period),
+        totalMechanicShare: widget.store.totalMechanicShareInPeriod(period),
+        totalWorkshopShare: widget.store.totalWorkshopShareInPeriod(period),
+        totalServices: widget.store.transactionsInPeriod(period).length,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _savedFilePath = saved.displayPath;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('PDF tersimpan di ${saved.displayPath}'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _errorMessage = 'Gagal menyimpan PDF ke penyimpanan lokal: $e';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal menyimpan file PDF ke penyimpanan lokal.'),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final mechanicsWithJobs = widget.store.mechanics
-        .where((m) => widget.store.totalFeeByMechanic(m.id) > 0)
-        .toList();
+    final period = widget.period;
+    final mechanicsWithJobs = widget.store.mechanicsWithJobsIn(period);
+    final periodMechanicShare = widget.store.totalMechanicShareInPeriod(period);
+    final periodWorkshopShare = widget.store.totalWorkshopShareInPeriod(period);
 
     return Scaffold(
       body: Column(
         children: [
           RoleHeader(
             kicker: 'GAJIIN · OUTPUT LAPORAN',
-            title: 'Cetak / PDF',
+            title: 'Simpan PDF',
             role: UserRole.owner,
             showBack: true,
             onLogout: () => Navigator.of(context).pop(),
@@ -3777,26 +4291,44 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _outputOptionCard(
-                        title: 'Simpan PDF',
-                        subtitle: 'Arsip digital siap kirim',
-                        selected: _isPdf,
-                        onTap: () => setState(() => _isPdf = true),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.orange, width: 2),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Simpan PDF',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _outputOptionCard(
-                        title: 'Cetak Fisik',
-                        subtitle: 'Kirim ke printer bengkel',
-                        selected: !_isPdf,
-                        onTap: () => setState(() => _isPdf = false),
+                      SizedBox(height: 4),
+                      Text(
+                        'Arsip digital disimpan ke file lokal perangkat',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
-                    ),
-                  ],
+                      SizedBox(height: 8),
+                      Text(
+                        '✓ DIPILIH',
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.orangeText,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 18),
                 const Text(
@@ -3853,7 +4385,7 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
                       Container(height: 2, color: AppColors.orange),
                       const SizedBox(height: 10),
                       Text(
-                        'LAPORAN GAJI MEKANIK MINGGUAN (${widget.period})',
+                        'LAPORAN GAJI MEKANIK MINGGUAN ($period)',
                         style: const TextStyle(
                           fontFamily: 'monospace',
                           fontSize: 9.5,
@@ -3878,7 +4410,10 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
                               ),
                               Text(
                                 formatRupiah(
-                                  widget.store.totalFeeByMechanic(m.id),
+                                  widget.store.totalFeeByMechanic(
+                                    m.id,
+                                    period: period,
+                                  ),
                                 ),
                                 style: const TextStyle(
                                   fontFamily: 'monospace',
@@ -3889,7 +4424,11 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
                               const SizedBox(width: 14),
                               Text(
                                 formatRupiah(
-                                  (widget.store.totalFeeByMechanic(m.id) * 0.8)
+                                  (widget.store.totalFeeByMechanic(
+                                            m.id,
+                                            period: period,
+                                          ) *
+                                          0.8)
                                       .round(),
                                 ),
                                 style: const TextStyle(
@@ -3924,9 +4463,7 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
                                   ),
                                 ),
                                 Text(
-                                  formatRupiah(
-                                    widget.store.totalAllMechanicShare,
-                                  ),
+                                  formatRupiah(periodMechanicShare),
                                   style: const TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w900,
@@ -3936,7 +4473,7 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
                               ],
                             ),
                             Text(
-                              'BENGKEL 20%: ${formatRupiah(widget.store.totalAllWorkshopShare)}',
+                              'BENGKEL 20%: ${formatRupiah(periodWorkshopShare)}',
                               style: const TextStyle(
                                 fontFamily: 'monospace',
                                 fontSize: 9.5,
@@ -3947,65 +4484,104 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
                           ],
                         ),
                       ),
-                      if (_includeSignature) ...[
-                        const SizedBox(height: 10),
+                    ],
+                  ),
+                ),
+                if (_savedFilePath != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.orangeSoft,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.orange),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         const Text(
-                          'OWNER: BAKHTIAR · ADMIN: RYAN MUNANDAR',
+                          'FILE PDF BERHASIL DISIMPAN KE LOKAL',
                           style: TextStyle(
                             fontFamily: 'monospace',
-                            fontSize: 8.5,
-                            color: AppColors.textMuted,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.orangeDeep,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _savedFilePath!,
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 10.5,
+                            color: AppColors.carbon,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () {
+                              Clipboard.setData(
+                                ClipboardData(text: _savedFilePath!),
+                              );
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Lokasi file PDF disalin ke clipboard.',
+                                  ),
+                                ),
+                              );
+                            },
+                            icon: const Icon(
+                              Icons.copy_rounded,
+                              size: 14,
+                              color: AppColors.orangeDeep,
+                            ),
+                            label: const Text(
+                              'SALIN LOKASI FILE',
+                              style: TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.orangeDeep,
+                              ),
+                            ),
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(0, 28),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
                           ),
                         ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Column(
-                    children: [
-                      CheckboxListTile(
-                        value: _includeSignature,
-                        activeColor: AppColors.orange,
-                        title: const Text(
-                          'Sertakan tanda tangan Owner & Admin',
-                          style: TextStyle(fontSize: 13),
-                        ),
-                        onChanged: (v) =>
-                            setState(() => _includeSignature = v ?? true),
+                ],
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFEFEF),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFE57373)),
+                    ),
+                    child: Text(
+                      _errorMessage!,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFFB71C1C),
                       ),
-                      const Divider(height: 1, color: AppColors.divider),
-                      CheckboxListTile(
-                        value: _includeDetails,
-                        activeColor: AppColors.orange,
-                        title: Text(
-                          'Sertakan rincian ${widget.store.transactions.length} servis motor',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                        onChanged: (v) =>
-                            setState(() => _includeDetails = v ?? false),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
                   height: 50,
                   child: ElevatedButton(
-                    onPressed: () {
-                      final actionLabel = _isPdf
-                          ? 'Laporan PDF (${widget.period}) berhasil disimpan.'
-                          : 'Laporan (${widget.period}) dikirim ke printer bengkel.';
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(SnackBar(content: Text(actionLabel)));
-                    },
+                    onPressed: _isSaving ? null : _savePdfToLocal,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.orange,
                       foregroundColor: AppColors.carbon,
@@ -4014,71 +4590,28 @@ class _OwnerExportPreviewPageState extends State<_OwnerExportPreviewPage> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: Text(
-                      _isPdf
-                          ? 'SIMPAN LAPORAN SEBAGAI PDF →'
-                          : 'CETAK LAPORAN KE PRINTER →',
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    child: _isSaving
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.4,
+                              color: AppColors.carbon,
+                            ),
+                          )
+                        : const Text(
+                            'SIMPAN LAPORAN SEBAGAI PDF →',
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                   ),
                 ),
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _outputOptionCard({
-    required String title,
-    required String subtitle,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? AppColors.orange : AppColors.border,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              selected ? '✓ DIPILIH' : 'PILIH',
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 9.5,
-                fontWeight: FontWeight.bold,
-                color: selected ? AppColors.orangeText : AppColors.textMuted,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -4189,21 +4722,81 @@ class _OwnerReadOnlyMechanicsTab extends StatelessWidget {
   }
 }
 
-class _OwnerReadOnlyTransactionsTab extends StatelessWidget {
+class _OwnerReadOnlyTransactionsTab extends StatefulWidget {
   final GajiinStore store;
   const _OwnerReadOnlyTransactionsTab({required this.store});
 
   @override
+  State<_OwnerReadOnlyTransactionsTab> createState() =>
+      _OwnerReadOnlyTransactionsTabState();
+}
+
+class _OwnerReadOnlyTransactionsTabState
+    extends State<_OwnerReadOnlyTransactionsTab> {
+  late String _selectedPeriod;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedPeriod = widget.store.currentPeriod.label;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final trxList = store.transactions;
+    final trxList = widget.store.transactionsInPeriod(_selectedPeriod);
 
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         const _ReadOnlyBanner(),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'PERIODE MINGGUAN',
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedPeriod,
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: AppColors.surfaceSoft,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                ),
+                items: widget.store.periods
+                    .map((p) => DropdownMenuItem(value: p, child: Text(p)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _selectedPeriod = v);
+                },
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 16),
         Text(
-          'TRANSAKSI SERVIS MOTOR · ${GajiinStore.currentPeriod.toUpperCase()}',
+          'TRANSAKSI SERVIS MOTOR · ${_selectedPeriod.toUpperCase()}',
           style: const TextStyle(
             fontFamily: 'monospace',
             fontSize: 10.5,
@@ -4227,7 +4820,8 @@ class _OwnerReadOnlyTransactionsTab extends StatelessWidget {
             itemBuilder: (_, index) {
               final t = trxList[index];
               final mekName =
-                  store.findMechanicById(t.mechanicId)?.name ?? t.mechanicId;
+                  widget.store.findMechanicById(t.mechanicId)?.name ??
+                  t.mechanicId;
               return Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -4236,15 +4830,31 @@ class _OwnerReadOnlyTransactionsTab extends StatelessWidget {
                 child: Row(
                   children: [
                     SizedBox(
-                      width: 48,
-                      child: Text(
-                        t.dateLabel,
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textMuted,
-                        ),
+                      width: 64,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TransactionTimeText(
+                            key: ValueKey(
+                              'owner_${t.id}_${t.serviceAt.microsecondsSinceEpoch}',
+                            ),
+                            transaction: t,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            t.dateLabel,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     Expanded(
